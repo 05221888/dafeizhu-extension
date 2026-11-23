@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <span class="logo">n×</span>
+      <div>
+        <p class="name">全站倍速</p>
+        <p class="sub">任意网站视频 · 0.25×–16×</p>
+      </div>
+    </div>
+    <button id="power" class="power" type="button" aria-label="总开关">
+      <span class="knob"></span>
+    </button>
+  </header>
+
+  <section class="card">
+    <div class="value">
+      <span id="val">3</span><span class="unit">×</span>
+    </div>
+
+    <input id="slider" class="slider" type="range" min="25" max="1600" step="5" value="300">
+
+    <div class="scale">
+      <span>0.25×</span><span>4×</span><span>8×</span><span>16×</span>
+    </div>
+
+    <div class="presets" id="presets">
+      <button data-rate="1" type="button">1×</button>
+      <button data-rate="1.5" type="button">1.5×</button>
+      <button data-rate="2" type="button">2×</button>
+      <button data-rate="2.5" type="button">2.5×</button>
+      <button data-rate="3" type="button">3×</button>
+      <button data-rate="4" type="button">4×</button>
+      <button data-rate="8" type="button">8×</button>
+    </div>
+
+    <div class="fine">
+      <button id="minus" type="button" aria-label="减">−</button>
+      <input id="num" type="number" min="0.25" max="16" step="0.05" value="3">
+      <button id="plus" type="button" aria-label="加">+</button>
+    </div>
+  </section>
+
+  <section class="rows">
+    <label class="row">
+      <span>
+        显示悬浮球
+        <em>视频右下角，可拖动</em>
+      </span>
+      <input id="badge" type="checkbox" checked>
+    </label>
+    <label class="row">
+      <span>
+        保持音调不变
+        <em>加速时声音不变尖</em>
+      </span>
+      <input id="pitch" type="checkbox" checked>
+    </label>
+    <label class="row">
+      <span>
+        暂停锁
+        <em>耳机 / 媒体键不会把暂停的视频重新拉起来</em>
+      </span>
+      <input id="pauseLock" type="checkbox" checked>
+    </label>
+    <label class="row">
+      <span>
+        允许耳机键继续播放
+        <em>默认关：打开后耳机键可能被设备抖动误触</em>
+      </span>
+      <input id="allowHeadsetResume" type="checkbox">
+    </label>
+  </section>
+
+  <h2 class="sec-title">自动跳过</h2>
+
+  <section class="skips">
+    <div class="sk-item">
+      <div class="sk-line">
+        <span>
+          跳过片头
+          <em>长视频开播后直接前进</em>
+        </span>
+        <div class="sk-ctl">
+          <div class="stepper" id="introStep">
+            <button id="introMinus" type="button" aria-label="片头减">−</button>
+            <input id="introSec" type="number" min="0" max="600" step="1" value="15">
+            <span class="unit">秒</span>
+            <button id="introPlus" type="button" aria-label="片头加">+</button>
+          </div>
+          <input id="introOn" type="checkbox" checked>
+        </div>
+      </div>
+    </div>
+
+    <div class="sk-item">
+      <div class="sk-line">
+        <span>
+          跳过片尾
+          <em>长视频剩到点就结束</em>
+        </span>
+        <div class="sk-ctl">
+          <div class="stepper" id="outroStep">
+            <button id="outroMinus" type="button" aria-label="片尾减">−</button>
+            <input id="outroSec" type="number" min="0" max="600" step="1" value="20">
+            <span class="unit">秒</span>
+            <button id="outroPlus" type="button" aria-label="片尾加">+</button>
+          </div>
+          <input id="outroOn" type="checkbox" checked>
+        </div>
+      </div>
+    </div>
+
+    <label class="row chain">
+      <span>
+        只在连播时跳片头
+        <em>单独打开的视频不跳</em>
+      </span>
+      <input id="chainOnly" type="checkbox">
+    </label>
+  </section>
+
+  <footer class="foot">
+    <p><b>v3.3.1</b> · 所有网站视频通用 · 点悬浮球弹出面板 · <b>Alt + 3</b> 开关 · <b>Alt + ↑ ↓</b> 调速</p>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

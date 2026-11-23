@@ -1,0 +1,4 @@
+extension-backup-*/
+*.zip
+node_modules/
+*.log

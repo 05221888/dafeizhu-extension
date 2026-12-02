@@ -2,3 +2,7 @@ extension-backup-*/
 *.zip
 node_modules/
 *.log
+previews/
+extension/icons/*-blue.png
+extension/icons/*-pig.png
+extension/icons/pig-master*.png

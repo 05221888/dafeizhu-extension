@@ -8,14 +8,14 @@ const SRC = fs.readFileSync(new URL("../extension/src/main.js", import.meta.url)
 const FX = ensureFixture();
 
 async function arm(after) {
-  const b = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+  const b = await chromium.launch({ headless: true, channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] });
   const p = await (await b.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
   const errs = []; p.on("pageerror", e => errs.push(e.message.slice(0, 140)));
   await routeBili(p, FX);
   await p.addInitScript({ content: SRC });
   await p.goto("https://www.bilibili.com/video/BV1GJ411x7h7/", { waitUntil: "load" });
   await p.waitForTimeout(900);
-  await p.evaluate(() => document.dispatchEvent(new CustomEvent("bili3x:in", { detail: JSON.stringify({ enabled: true, rate: 1, pauseLock: true }) })));
+  await p.evaluate(() => document.dispatchEvent(new CustomEvent("bili3x:in", { detail: JSON.stringify({ enabled: true, rate: 1, pauseLock: true, pauseFade: false }) })));
   await p.waitForTimeout(250);
   await p.evaluate(() => document.getElementById("v").play());
   await p.waitForTimeout(2000);

@@ -21,7 +21,7 @@ const RECORDER = `
 `;
 
 async function arm(label, useGuard) {
-  const b = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+  const b = await chromium.launch({ headless: true, channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] });
   const p = await (await b.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
   await p.route("https://www.bilibili.com/**", route => {
     const req = route.request(), u = req.url();
@@ -37,7 +37,7 @@ async function arm(label, useGuard) {
   if (useGuard) await p.addInitScript({ content: SRC });
   await p.goto("https://www.bilibili.com/video/BV1GJ411x7h7/", { waitUntil: "load" });
   await p.waitForTimeout(1000);
-  if (useGuard) await p.evaluate(() => document.dispatchEvent(new CustomEvent("bili3x:in", { detail: JSON.stringify({ enabled: true, rate: 1, pauseLock: true }) })));
+  if (useGuard) await p.evaluate(() => document.dispatchEvent(new CustomEvent("bili3x:in", { detail: JSON.stringify({ enabled: true, rate: 1, pauseLock: true, pauseFade: false }) })));
 
   // the fixture page itself never registers handlers; emulate a player that does (like B站)
   await p.evaluate(() => {

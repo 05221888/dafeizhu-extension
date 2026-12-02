@@ -15,7 +15,7 @@ const PAGE = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>multi</tit
   <video id="preview" src="/v.mp4" width="160" height="90" muted></video>
 </body></html>`;
 
-const b = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+const b = await chromium.launch({ headless: true, channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] });
 const p = await (await b.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
 const errs = []; p.on("pageerror", e => errs.push(e.message.slice(0, 140)));
 await p.route("https://www.bilibili.com/**", route => {
@@ -31,7 +31,7 @@ await p.route("https://www.bilibili.com/**", route => {
 await p.addInitScript({ content: SRC });
 await p.goto("https://www.bilibili.com/video/BV1GJ411x7h7/", { waitUntil: "load" });
 await p.waitForTimeout(900);
-await p.evaluate(() => document.dispatchEvent(new CustomEvent("bili3x:in", { detail: JSON.stringify({ enabled: true, rate: 1, pauseLock: true }) })));
+await p.evaluate(() => document.dispatchEvent(new CustomEvent("bili3x:in", { detail: JSON.stringify({ enabled: true, rate: 1, pauseLock: true, pauseFade: false }) })));
 await p.waitForTimeout(250);
 
 // 主视频播放 → 用户暂停（上锁）

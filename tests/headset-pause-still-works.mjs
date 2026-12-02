@@ -10,7 +10,7 @@ const SRC = fs.readFileSync(path.join(HERE, "..", "extension", "src", "main.js")
 const FX = ensureFixture();
 
 async function arm(useGuard) {
-  const b = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+  const b = await chromium.launch({ headless: true, channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] });
   const p = await (await b.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
   const errs = []; p.on("pageerror", e => errs.push(e.message.slice(0, 140)));
   await routeBili(p, FX);
@@ -26,7 +26,7 @@ async function arm(useGuard) {
   if (useGuard) await p.addInitScript({ content: SRC });
   await p.goto("https://www.bilibili.com/video/BV1GJ411x7h7/", { waitUntil: "load" });
   await p.waitForTimeout(900);
-  if (useGuard) await p.evaluate(() => document.dispatchEvent(new CustomEvent("bili3x:in", { detail: JSON.stringify({ enabled: true, rate: 1, pauseLock: true }) })));
+  if (useGuard) await p.evaluate(() => document.dispatchEvent(new CustomEvent("bili3x:in", { detail: JSON.stringify({ enabled: true, rate: 1, pauseLock: true, pauseFade: false }) })));
   await p.waitForTimeout(250);
 
   // 页面像 B 站一样注册 play + pause

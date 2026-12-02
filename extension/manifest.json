@@ -1,29 +1,32 @@
 {
   "manifest_version": 3,
-  "name": "全站倍速 · 任意调速",
-  "version": "3.3.1",
-  "description": "任意网页的视频都能加速到 0.25×–16×（默认 3×）；悬浮球面板随时调速，快捷键、记忆设置；长视频可自动跳片头片尾，B 站还能自动切下一集。",
+  "name": "大肥猪",
+  "version": "3.9.9",
+  "description": "大肥猪：任意网页视频 0.25×–16×（默认 3×），也可只加速 B 站；悬浮球面板调速、全屏闲置淡出，快捷键与记忆设置；长视频自动跳片头片尾、暂停淡出，B 站清除广告（可自定义规则）；区域截图与整页长截图，自动拼接、可复制、带编辑器；OneTab 式网页收纳，一键收走整窗标签页。",
   "permissions": [
-    "storage"
+    "storage",
+    "tabs",
+    "scripting",
+    "downloads"
   ],
   "host_permissions": [
-    "*://*/*"
+    "<all_urls>"
   ],
   "action": {
-    "default_title": "全站倍速",
+    "default_title": "大肥猪",
     "default_popup": "popup/popup.html",
     "default_icon": {
-      "16": "icons/icon16.png",
-      "32": "icons/icon32.png",
-      "48": "icons/icon48.png",
-      "128": "icons/icon128.png"
+      "16": "icons/icon16-pig2.png",
+      "32": "icons/icon32-pig2.png",
+      "48": "icons/icon48-pig2.png",
+      "128": "icons/icon128-pig2.png"
     }
   },
   "icons": {
-    "16": "icons/icon16.png",
-    "32": "icons/icon32.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
+    "16": "icons/icon16-pig2.png",
+    "32": "icons/icon32-pig2.png",
+    "48": "icons/icon48-pig2.png",
+    "128": "icons/icon128-pig2.png"
   },
   "content_scripts": [
     {
@@ -42,11 +45,17 @@
         "*://*/*"
       ],
       "js": [
+        "src/adblock.js",
         "src/main.js"
       ],
       "run_at": "document_start",
       "world": "MAIN",
       "all_frames": true
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "short_name": "大肥猪",
+  "homepage_url": "https://github.com/05221888/dafeizhu-extension"
 }

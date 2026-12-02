@@ -10,7 +10,7 @@ const p = await (await b.newContext({viewport:{width:1400,height:900}})).newPage
 await p.addInitScript({content:SRC});
 await p.goto("https://www.bilibili.com/video/BV1GJ411x7h7/",{waitUntil:"domcontentloaded",timeout:90000});
 await p.waitForTimeout(8000);
-await p.evaluate(()=>document.dispatchEvent(new CustomEvent("bili3x:in",{detail:JSON.stringify({enabled:true,rate:1,pauseLock:true})})));
+await p.evaluate(()=>document.dispatchEvent(new CustomEvent("bili3x:in",{detail:JSON.stringify({enabled:true,rate:1,pauseLock:true,pauseFade:false})})));
 await p.waitForTimeout(1000);
 await p.evaluate(()=>{const v=document.querySelector("video"); if(v.paused) v.play().catch(()=>{});});
 await p.waitForTimeout(2500);

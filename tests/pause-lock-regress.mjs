@@ -11,7 +11,7 @@ const SRC = fs.readFileSync(path.join(HERE, "..", "extension", "src", "main.js")
 const FX = ensureFixture();
 
 async function arm(label, cfg, { pauseHow = "external", resumeHow = "external" } = {}) {
-  const b = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+  const b = await chromium.launch({ headless: true, channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] });
   const p = await (await b.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
   const errs = [];
   p.on("pageerror", e => errs.push(e.message.slice(0, 140)));
@@ -49,10 +49,10 @@ async function arm(label, cfg, { pauseHow = "external", resumeHow = "external" }
 
 const rows = [];
 rows.push(await arm("1 无守卫", null));
-rows.push(await arm("2 暂停锁开", { enabled: true, rate: 1, pauseLock: true }));
+rows.push(await arm("2 暂停锁开", { enabled: true, rate: 1, pauseLock: true, pauseFade: false }));
 rows.push(await arm("3 暂停锁关", { enabled: true, rate: 1, pauseLock: false }));
-rows.push(await arm("4 暂停锁开 + 用户点击恢复", { enabled: true, rate: 1, pauseLock: true }, { resumeHow: "user" }));
-rows.push(await arm("5 暂停锁开 + 3× 倍速", { enabled: true, rate: 3, pauseLock: true }));
+rows.push(await arm("4 暂停锁开 + 用户点击恢复", { enabled: true, rate: 1, pauseLock: true, pauseFade: false }, { resumeHow: "user" }));
+rows.push(await arm("5 暂停锁开 + 3× 倍速", { enabled: true, rate: 3, pauseLock: true, pauseFade: false }));
 
 let fail = 0;
 const ck = (ok, m) => { console.log((ok ? "PASS " : "FAIL ") + m); if (!ok) fail++; };

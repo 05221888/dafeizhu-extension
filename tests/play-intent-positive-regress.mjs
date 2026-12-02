@@ -4,13 +4,13 @@ import fs from "node:fs";
 const SRC = fs.readFileSync("/Users/wuwu/D盘/bilibili-auto-speed/extension/src/main.js","utf8");
 
 async function run(label, how) {
-  const b = await chromium.launch({ headless:true, args:["--autoplay-policy=no-user-gesture-required"] });
+  const b = await chromium.launch({ headless:true, channel: "chrome", args:["--autoplay-policy=no-user-gesture-required"] });
   const p = await (await b.newContext({viewport:{width:1400,height:900}})).newPage();
   const errs=[]; p.on("pageerror", e=>errs.push(e.message.slice(0,140)));
   await p.addInitScript({content:SRC});
   await p.goto("https://www.bilibili.com/video/BV1GJ411x7h7/",{waitUntil:"domcontentloaded",timeout:90000});
   await p.waitForTimeout(8000);
-  await p.evaluate(()=>document.dispatchEvent(new CustomEvent("bili3x:in",{detail:JSON.stringify({enabled:true,rate:1,pauseLock:true})})));
+  await p.evaluate(()=>document.dispatchEvent(new CustomEvent("bili3x:in",{detail:JSON.stringify({enabled:true,rate:1,pauseLock:true,pauseFade:false})})));
   await p.waitForTimeout(1000);
   await p.evaluate(()=>{const v=document.querySelector("video"); if(v.paused) v.play().catch(()=>{});});
   await p.waitForTimeout(2500);

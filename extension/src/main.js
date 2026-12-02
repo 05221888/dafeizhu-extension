@@ -1,4 +1,4 @@
-/* 全站倍速 · 任意调速 —— 注入页面主世界（MAIN world）
+/* 大肥猪 · 全站倍速 —— 注入页面主世界（MAIN world）
  * 思路：重写 HTMLMediaElement.prototype.playbackRate 的 setter，
  *      让播放器写进来的任何值都被替换成用户设定的倍速。
  *      配置由 bridge.js 通过 data 属性 + CustomEvent 搬运。
@@ -14,7 +14,7 @@
   if (window.__bili3xMain) return;
   window.__bili3xMain = true;
 
-  var VERSION = '3.3.1';
+  var VERSION = '3.9.9';
   var MIN = 0.25;
   var MAX = 16;
   var DEF = 3;
@@ -34,8 +34,25 @@
 
   var IS_BILI = /(^|\.)bilibili\.com$/.test(HOST);
 
+  /* 顶层页面是不是 B 站：iframe 里的播放器（本站子域/第三方播放器）跟着顶层走，
+     避免「B 站页面里嵌的播放器在只用 B 站模式下反而不加速」 */
+  var TOP_HOST = (function () {
+    try {
+      if (window.top === window.self) return HOST;
+      var ao = location.ancestorOrigins;
+      if (ao && ao.length) {
+        var top = String(ao[ao.length - 1] || '');
+        return top.replace(/^[a-z]+:\/\//i, '').split('/')[0].split(':')[0];
+      }
+    } catch (e) { /* 忽略 */ }
+    return HOST;
+  })();
+
+  var IS_BILI_SITE = IS_BILI || /(^|\.)bilibili\.com$/.test(TOP_HOST);
+
   var config = {
     enabled: true,
+    allSites: true,   /* false = 只加速 B 站视频 */
     rate: DEF,
     showBadge: true,
     preservePitch: true,
@@ -45,8 +62,27 @@
     outroSec: 20,
     chainOnly: false,
     pauseLock: true,
-    allowHeadsetResume: false
+    allowHeadsetResume: false,
+    pauseFade: true,      /* 暂停前先淡出（参数同五五客厅听音乐：默认开、1 秒、1–5 秒） */
+    pauseFadeSec: 1,
+    /* 广告清除：v3.7 起与倍速互不影响，adblock.js 读同一份配置 */
+    adBlock: true,
+    adBlockFeed: true,
+    adBlockPlayer: true,
+    adBlockExtra: [],
+    badgeIdleHide: true,
+    /* 闲置淡出是否只在全屏生效：普通页面常显，避免以为扩展没生效 */
+    idleOnlyFullscreen: true,
+    /* 面板里是否显示「区域截图 / 整页长截图」两个按钮 */
+    shotBtn: true
   };
+
+  /* 当前页面是否归本扩展管：
+     · B 站（含 B 站嵌套的 frame）永远管；
+     · 其他站点看「全视频加速」开关，关掉就完全不管（不调速、不跳片头、不上锁） */
+  function siteOn() {
+    return IS_BILI_SITE || config.allSites;
+  }
 
   function clamp(v) {
     v = Number(v);
@@ -84,6 +120,11 @@
     window.__bili3xStatus = function () {
       return {
         version: VERSION,
+        allSites: !!config.allSites,
+        siteOn: siteOn(),
+        badgeIdleHide: !!config.badgeIdleHide,
+        idleOnlyFullscreen: !!config.idleOnlyFullscreen,
+        fullscreen: isFullscreen(),
         pauseLock: !!config.pauseLock,
         locked: !!lock.on,
         lockedAt: lock.at,
@@ -95,7 +136,7 @@
     };
     markVersion();
     document.addEventListener('DOMContentLoaded', markVersion, true);
-    console.info('[全站倍速] v' + VERSION + ' · 暂停锁 ' + (config.pauseLock ? 'on' : 'off') + ' · ' + (IS_BILI ? 'B站' : HOST));
+    console.info('[大肥猪] v' + VERSION + ' · 暂停锁 ' + (config.pauseLock ? 'on' : 'off') + ' · ' + (IS_BILI ? 'B站' : HOST));
   } catch (e) { /* 忽略 */ }
 
   /* ---------------- 1. 拦截 setter ---------------- */
@@ -166,7 +207,12 @@
     lock.selfPauseAt = Date.now();
     lock.blocks++;
     try {
-      v.pause();
+      v.__bili3xHardPause = true;   /* 锁自己按的暂停要立刻生效，不能陪 1 秒淡出 */
+      try {
+        v.pause();
+      } finally {
+        v.__bili3xHardPause = false;
+      }
       v.currentTime = at;
     } catch (e) { /* 忽略 */ }
   }
@@ -354,6 +400,7 @@
     document.addEventListener('pause', function (ev) {
       var v = ev.target;
       if (!v || v.tagName !== 'VIDEO') return;
+      if (!siteOn()) return;
       if (!v.isConnected) return;
       if (!config.pauseLock) return;
       if (Date.now() - lock.selfPauseAt < 400) return; /* 这一下是我们自己按的，保持原锁与时间点 */
@@ -369,6 +416,7 @@
     document.addEventListener('play', function (ev) {
       var v = ev.target;
       if (!v || v.tagName !== 'VIDEO' || !lock.on) return;
+      if (!siteOn()) return;
       if (lock.el && v !== lock.el) return;                            /* 别的视频（预览/广告）不归这条锁管 */
       if (!v.isConnected) return;                                      /* 元素被换掉时交给 pollGuard 重新指向 */
       if (lockKey() !== lock.id) { disarmLock(); return; }             /* 换集/连播，不算外部唤醒 */
@@ -411,7 +459,7 @@
         },
         set: function (v) {
           var target = v;
-          if (config.enabled && isSpeedable(this)) {
+          if (config.enabled && siteOn() && isSpeedable(this)) {
             target = config.rate;
           }
           try {
@@ -425,6 +473,89 @@
       /* 某些环境不允许改写，靠下面的轮询兜底 */
     }
   }
+
+  /* ---------------- 1.6 暂停淡出（参数照搬五五客厅「听音乐」） ----------------
+   * 点暂停时不立刻静音，而是按设定秒数把音量线性拉到 0，再真正暂停，
+   * 停稳后把音量还原（下次播放照常）。
+   * 参数与原实现一致：默认开，1 秒，可调 1–5 秒，40ms 一跳，线性。
+   * 例外：暂停锁自己按的暂停走 __bili3xHardPause，必须立刻生效。 */
+  var nativePause = proto.pause;
+  var FADE_STEP_MS = 40;
+
+  function cancelPauseFade(el) {
+    var f = el && el.__bili3xFade;
+    if (!f) return false;
+    clearInterval(f.timer);
+    el.__bili3xFade = null;
+    try { el.volume = f.from; } catch (e) { /* 忽略 */ }
+    return true;
+  }
+
+  function fadeThenPause(el) {
+    var from = Number(el.volume);
+    if (!isFinite(from) || from <= 0) { try { nativePause.call(el); } catch (e) { /* 忽略 */ } return; }
+    var sec = Math.round(Number(config.pauseFadeSec) || 1);
+    if (sec < 1) sec = 1;
+    if (sec > 5) sec = 5;
+    var ms = sec * 1000;
+    var started = Date.now();
+    var f = { from: from, timer: 0, sec: sec };
+    el.__bili3xFade = f;
+    lastFadeEl = el;
+    f.timer = setInterval(function () {
+      var t = Math.min(1, (Date.now() - started) / ms);
+      try { el.volume = Math.max(0, from * (1 - t)); } catch (e) { /* 忽略 */ }
+      if (t < 1) return;
+      clearInterval(f.timer);
+      if (el.__bili3xFade === f) el.__bili3xFade = null;
+      try { nativePause.call(el); } catch (e) { /* 忽略 */ }
+      try { el.volume = from; } catch (e) { /* 忽略 */ }
+    }, FADE_STEP_MS);
+  }
+
+  if (nativePause) {
+    proto.pause = function () {
+      try {
+        if (!config.enabled || !config.pauseFade || !siteOn()) return nativePause.call(this);
+        if (this.__bili3xHardPause) return nativePause.call(this);   /* 锁自己按的，立刻停 */
+        if (this.__bili3xFade) return;                                /* 已经在淡出 */
+        if (this.paused || this.ended) return nativePause.call(this);
+        if (this.muted) return nativePause.call(this);
+        if (!isSpeedable(this)) return nativePause.call(this);        /* 小窗预览 / 广告不淡出 */
+        var from = Number(this.volume);
+        if (!(from > 0.01)) return nativePause.call(this);
+        fadeThenPause(this);
+        return;
+      } catch (e) {
+        return nativePause.call(this);
+      }
+    };
+  }
+
+  var lastFadeEl = null;
+
+  function cancelAllPauseFade() {
+    if (lastFadeEl) cancelPauseFade(lastFadeEl);
+    lastFadeEl = null;
+  }
+
+  /* 淡出途中用户又要播：把淡出撤掉、音量还原（play() 对正在播的元素是空操作，
+     不会派发 play 事件，所以必须在入口拦） */
+  var nativePlay = proto.play;
+  if (nativePlay) {
+    proto.play = function () {
+      if (this.__bili3xFade) cancelPauseFade(this);
+      return nativePlay.apply(this, arguments);
+    };
+  }
+
+  /* 淡出途中又播了 / 换源了 / 播完了：撤销淡出并把音量还原 */
+  ['play', 'emptied', 'ended'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var v = e.target;
+      if (v && v.tagName === 'VIDEO' && v.__bili3xFade) cancelPauseFade(v);
+    }, true);
+  });
 
   /* ---------------- 2. 兜底校正 ---------------- */
 
@@ -476,6 +607,7 @@
   var hasMainVideo = false;
 
   function enforce(v) {
+    if (!siteOn()) { hasMainVideo = false; return; }
     v = v || pickVideo();
     hasMainVideo = !!v;
     if (!v) return;
@@ -485,6 +617,16 @@
     if (Math.abs(v.playbackRate - config.rate) > 0.01) {
       try { v.playbackRate = config.rate; } catch (e) { /* 忽略 */ }
     }
+  }
+
+  /* 从「全视频加速」切回「只加速 B 站」时，把当前页已经加速的视频还原成站点自己的 1×，
+     不然会留下一个卡在 3× 的播放器 */
+  function restoreLocal() {
+    var list = document.querySelectorAll('video');
+    for (var i = 0; i < list.length; i++) {
+      try { list[i].playbackRate = 1; } catch (e) { /* 忽略 */ }
+    }
+    hasMainVideo = false;
   }
 
   ['play', 'playing', 'ratechange', 'loadedmetadata', 'canplay', 'durationchange', 'emptied', 'seeking', 'seeked', 'timeupdate', 'progress'].forEach(function (ev) {
@@ -644,6 +786,7 @@
   function handleSkip(v) {
     /* iframe 里只调速、不跳片头片尾：避免把嵌入的广告 / 预览跳过去 */
     if (!IS_TOP) return;
+    if (!siteOn()) return;
     v = v || pickVideo();
     if (!v) return;
     if (!onPlayerPage()) return;
@@ -677,6 +820,7 @@
 
   function pollGuard() {
     if (!config.pauseLock || !lock.on) return;
+    if (!siteOn()) return;
     if (lock.rebase) { rearmIfNeeded(); return; }
     var v = lock.el;
     if (!v || !v.isConnected) {
@@ -732,7 +876,9 @@
 
   function apply(next) {
     if (!next || typeof next !== 'object') return;
+    var wasOn = siteOn();
     if (typeof next.enabled === 'boolean') config.enabled = next.enabled;
+    if (typeof next.allSites === 'boolean') config.allSites = next.allSites;
     if (next.rate !== undefined) config.rate = clamp(next.rate);
     if (typeof next.showBadge === 'boolean') config.showBadge = next.showBadge;
     if (typeof next.preservePitch === 'boolean') config.preservePitch = next.preservePitch;
@@ -743,6 +889,28 @@
     if (typeof next.chainOnly === 'boolean') config.chainOnly = next.chainOnly;
     if (typeof next.pauseLock === 'boolean') config.pauseLock = next.pauseLock;
     if (typeof next.allowHeadsetResume === 'boolean') config.allowHeadsetResume = next.allowHeadsetResume;
+    if (typeof next.pauseFade === 'boolean') {
+      config.pauseFade = next.pauseFade;
+      if (!config.pauseFade) cancelAllPauseFade();
+    }
+    if (next.pauseFadeSec !== undefined) {
+      var fs = Math.round(Number(next.pauseFadeSec));
+      config.pauseFadeSec = isFinite(fs) ? Math.max(1, Math.min(5, fs)) : 1;
+    }
+    if (typeof next.adBlock === 'boolean') config.adBlock = next.adBlock;
+    if (typeof next.adBlockFeed === 'boolean') config.adBlockFeed = next.adBlockFeed;
+    if (typeof next.adBlockPlayer === 'boolean') config.adBlockPlayer = next.adBlockPlayer;
+    if (Array.isArray(next.adBlockExtra)) config.adBlockExtra = next.adBlockExtra.slice(0, 40);
+    if (typeof next.badgeIdleHide === 'boolean') {
+      if (next.badgeIdleHide !== config.badgeIdleHide) badgeShown = false;   /* 重新开启：让计时器重新武装 */
+      config.badgeIdleHide = next.badgeIdleHide;
+    }
+    if (typeof next.idleOnlyFullscreen === 'boolean') {
+      if (next.idleOnlyFullscreen !== config.idleOnlyFullscreen) badgeShown = false;
+      config.idleOnlyFullscreen = next.idleOnlyFullscreen;
+    }
+    if (typeof next.shotBtn === 'boolean') config.shotBtn = next.shotBtn;
+    if (wasOn && !siteOn()) restoreLocal();
     enforce();
     renderBadge();
   }
@@ -759,6 +927,7 @@
   function toggle() {
     config.enabled = !config.enabled;
     if (!config.enabled) {
+      cancelAllPauseFade();
       /* 关闭后把主视频还原本站自己的 1×，不留一个卡住的 3× */
       var v = pickVideo();
       if (v) {
@@ -776,89 +945,180 @@
   var badge = null;
   var panel = null;
   var toastEl = null;
+  var collectInfo = { count: 0, mode: 'all' };
+  var collectGroups = [];
   var toastTimer = 0;
   var sliderDragging = false;
+  var adHits = 0;
+
+  /* 面板自动收起：无操作 1 秒开始虚化，2 秒时完全消失。
+     鼠标移动 / 点击 / 滚轮 / 键盘都算「有操作」；虚化途中动一下会立刻还原；
+     拖滑块期间不进入虚化。 */
+  var PANEL_FADE_MS = 2000;
+  var PANEL_GONE_MS = 3000;
+  var fadeTimer = 0;
+  var hideTimer = 0;
 
   function injectStyle() {
     if (document.getElementById('bili3x-style')) return;
     var css = [
-      '.bili3x-badge{position:fixed;right:16px;bottom:104px;z-index:2147483000;display:flex;align-items:center;gap:4px;',
-      'height:30px;padding:0 11px;border-radius:15px;background:rgba(23,24,28,.82);color:#fff;',
-      'font:600 13px/30px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;',
-      'cursor:pointer;user-select:none;-webkit-user-select:none;backdrop-filter:blur(6px);',
-      'box-shadow:0 4px 14px rgba(0,0,0,.28);transition:background .16s,opacity .16s;touch-action:none}',
-      '.bili3x-badge:hover{background:rgba(23,24,28,.94)}',
-      '.bili3x-dot{width:7px;height:7px;border-radius:50%;background:#fb7299;',
-      'box-shadow:0 0 0 3px rgba(251,114,153,.22);flex:none;transition:background .16s}',
-      '.bili3x-badge[data-on="0"] .bili3x-dot{background:#7d838d;box-shadow:none}',
-      '.bili3x-num{font-variant-numeric:tabular-nums}',
-      '.bili3x-x{font-size:11px;opacity:.72;margin-left:-3px}',
+      '.bili3x-badge{position:fixed;right:16px;bottom:104px;z-index:2147483000;display:flex;align-items:center;gap:5px;',
+      'height:34px;padding:0 13px 0 12px;border-radius:18px;color:#3B2F29;isolation:isolate;overflow:hidden;',
+      'font:650 13px/34px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;',
+      'cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;',
+      'background:linear-gradient(135deg,rgba(255,255,255,.78),rgba(255,255,255,.32) 38%,rgba(255,255,255,.18) 72%),',
+      'linear-gradient(120deg,rgba(255,250,245,.72),rgba(246,232,221,.5));',
+      'border:1px solid rgba(255,255,255,.72);',
+      'backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);',
+      'box-shadow:0 8px 24px rgba(95,70,58,.15),0 2px 6px rgba(95,70,58,.08),0 0 22px rgba(205,173,155,.16),',
+      'inset 0 1px 0 rgba(255,255,255,.85),inset 0 -10px 18px rgba(255,255,255,.14);',
+      'transition:background .25s ease,box-shadow .25s ease,opacity .35s ease,transform .5s cubic-bezier(.22,1,.36,1),filter .35s ease}',
+      '.bili3x-badge::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;',
+      'background:linear-gradient(145deg,rgba(255,255,255,.96),rgba(255,255,255,.18) 42%,rgba(200,168,150,.52));',
+      '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.72}',
+      '.bili3x-badge::after{content:"";position:absolute;left:7%;top:-45%;width:62%;height:110%;border-radius:50%;',
+      'background:radial-gradient(ellipse at center,rgba(255,255,255,.62),rgba(255,255,255,0) 68%);filter:blur(5px);',
+      'transform:rotate(-8deg);pointer-events:none;animation:bili3x-sheen 9s ease-in-out infinite}',
+      '@keyframes bili3x-sheen{0%,100%{transform:translateX(-8%) rotate(-8deg);opacity:.55}50%{transform:translateX(14%) rotate(-8deg);opacity:.8}}',
+      '.bili3x-badge > *{position:relative;z-index:1}',
+      '.bili3x-badge:hover{background:linear-gradient(135deg,rgba(255,255,255,.9),rgba(255,255,255,.44) 38%,rgba(255,255,255,.26) 72%),',
+      'linear-gradient(120deg,rgba(255,250,245,.9),rgba(247,234,224,.66));transform:translateY(-1px);',
+      'box-shadow:0 12px 30px rgba(95,70,58,.18),0 3px 9px rgba(95,70,58,.09),inset 0 1px 0 rgba(255,255,255,.95)}',
+      '.bili3x-badge:active{transform:scale(.97)}',
+      /* 闲置时淡出并让出点击：鼠标一滑就回来 */
+      '.bili3x-badge[data-idle="1"]{opacity:0;pointer-events:none;transform:translateY(5px) scale(.9);filter:blur(5px)}',
+      '.bili3x-dot{width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#EAF4FB,#B9D2E5 55%,#86A5BE);',
+      'box-shadow:0 0 0 3px rgba(200,168,150,.16),0 0 14px rgba(200,168,150,.42);flex:none;transition:background .16s,box-shadow .16s}',
+      '.bili3x-badge[data-on="0"] .bili3x-dot{background:#8B786B;box-shadow:none}',
+      '.bili3x-num{font-variant-numeric:tabular-nums;text-shadow:0 1px 8px rgba(255,255,255,.75)}',
+      '.bili3x-x{font-size:11px;opacity:.64;margin-left:-3px}',
+      '@media (prefers-reduced-motion:reduce){.bili3x-badge::after{animation:none}}',
       '.bili3x-toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:2147483002;',
-      'padding:7px 15px;border-radius:8px;background:rgba(23,24,28,.86);color:#fff;',
+      'padding:9px 17px;border-radius:14px;color:#fff;border:1px solid rgba(255,255,255,.22);',
+      'background:linear-gradient(135deg,rgba(55,42,35,.78),rgba(35,28,24,.62));',
+      'backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);',
+      'box-shadow:0 12px 34px rgba(70,48,40,.24),inset 0 1px 0 rgba(255,255,255,.32);',
       'font:600 13px/1.4 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;',
       'pointer-events:none;opacity:0;transition:opacity .18s}',
       '.bili3x-toast[data-show="1"]{opacity:1}',
       /* ---- 调节面板 ---- */
-      '.bili3x-panel{position:fixed;z-index:2147483001;width:262px;padding:12px 13px 11px;',
-      'border-radius:14px;background:#fff;color:#1B1D22;',
-      'box-shadow:0 12px 34px rgba(0,0,0,.34),0 2px 8px rgba(0,0,0,.18);',
+      '.bili3x-panel{position:fixed;z-index:2147483001;width:262px;padding:13px 14px 12px;',
+      'border-radius:18px;color:#3B2F29;isolation:isolate;overflow:hidden;',
+      'background:linear-gradient(155deg,rgba(255,255,255,.88),rgba(252,243,235,.72) 56%,rgba(255,255,255,.74));',
+      'border:1px solid rgba(255,255,255,.76);',
+      'backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);',
+      'box-shadow:0 20px 52px rgba(70,48,40,.26),0 4px 14px rgba(70,48,40,.13),inset 0 1px 0 rgba(255,255,255,.95);',
       'font:400 13px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;',
-      'opacity:0;visibility:hidden;pointer-events:none;transform:translateY(6px);',
-      'transition:opacity .16s,transform .16s;user-select:none;-webkit-user-select:none}',
-      '.bili3x-panel[data-open="1"]{opacity:1;visibility:visible;pointer-events:auto;transform:none}',
+      'opacity:0;visibility:hidden;pointer-events:none;transform:translateY(8px) scale(.97);filter:blur(9px);',
+      'transform-origin:50% 100%;',
+      'transition:opacity .22s ease .14s,transform .24s cubic-bezier(.22,1,.36,1) .14s,filter .16s ease-out,visibility 0s linear .37s;',
+      'user-select:none;-webkit-user-select:none}',
+      '.bili3x-panel::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;',
+      'background:radial-gradient(120% 70% at 12% 0%,rgba(255,255,255,.78),rgba(255,255,255,0) 58%)}',
+      '.bili3x-panel > *{position:relative;z-index:1}',
+      '.bili3x-panel[data-open="1"]{opacity:1;visibility:visible;pointer-events:auto;transform:none;filter:blur(0);',
+      'transition:opacity .18s ease,transform .22s cubic-bezier(.22,1,.36,1),filter .18s ease,visibility 0s}',
+      /* 静止 1 秒后的「慢慢虚化掉」：模糊先走、不透明度后走，
+         整个 1 秒内从清晰糊到看不见；中途有动作就撤掉这个标记，面板会自己回来 */
+      '.bili3x-panel[data-idle="1"]{opacity:0;pointer-events:none;transform:translateY(3px) scale(.985);filter:blur(10px);',
+      'transition:filter .8s cubic-bezier(.33,0,.2,1),opacity .62s cubic-bezier(.45,0,.55,1) .38s,transform .95s ease,visibility 0s}',
       '.bili3x-pnl-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}',
       '.bili3x-pnl-title{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13px}',
-      '.bili3x-pnl-title .lg{width:24px;height:24px;border-radius:7px;',
-      'background:linear-gradient(135deg,#FF8FAE,#E9557F);color:#fff;',
-      'font:800 12px/24px "Segoe UI",sans-serif;text-align:center;letter-spacing:-.3px}',
+      '.bili3x-pnl-title .lg{width:30px;height:30px;overflow:visible;margin:-3px 0;',
+      'background:url("data:image/png;base64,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") center/contain no-repeat;color:transparent;',
+      'filter:drop-shadow(0 2px 3px rgba(150,100,115,.2));',
+      'font-size:0;letter-spacing:0}',
       '.bili3x-pnl-tools{display:flex;align-items:center;gap:8px}',
-      '.bili3x-power{position:relative;width:40px;height:22px;flex:none;padding:0;border:0;',
-      'border-radius:11px;background:#D9DBDF;cursor:pointer;transition:background .18s}',
-      '.bili3x-power[data-on="1"]{background:#E9557F}',
+      '.bili3x-power{position:relative;width:40px;height:22px;flex:none;padding:0;border:1px solid rgba(255,255,255,.55);',
+      'border-radius:11px;background:rgba(190,178,168,.36);cursor:pointer;transition:background .18s,box-shadow .18s;',
+      'box-shadow:inset 0 1px 2px rgba(70,48,40,.08)}',
+      '.bili3x-power[data-on="1"]{background:linear-gradient(135deg,#D8B9A9,#8D7365);box-shadow:0 3px 10px rgba(150,120,105,.3),inset 0 1px 0 rgba(255,255,255,.35)}',
       '.bili3x-power .k{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;',
       'background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .18s}',
       '.bili3x-power[data-on="1"] .k{transform:translateX(18px)}',
-      '.bili3x-close{width:22px;height:22px;padding:0;border:0;background:transparent;color:#86898F;',
-      'font-size:19px;line-height:22px;cursor:pointer;border-radius:6px}',
-      '.bili3x-close:hover{background:#F2F3F5;color:#1B1D22}',
+      '.bili3x-close{width:22px;height:22px;padding:0;border:0;background:transparent;color:#8B786B;',
+      'font-size:19px;line-height:22px;cursor:pointer;border-radius:7px;transition:background .16s,color .16s}',
+      '.bili3x-close:hover{background:rgba(255,255,255,.55);color:#3B2F29}',
       '.bili3x-pnl-val{text-align:center;font:800 34px/1 "Segoe UI",-apple-system,sans-serif;',
-      'color:#E9557F;font-variant-numeric:tabular-nums;letter-spacing:-1px;margin:3px 0 2px}',
+      'color:#8D7365;font-variant-numeric:tabular-nums;letter-spacing:-1px;margin:3px 0 2px}',
       '.bili3x-pnl-val .u{font-size:17px;margin-left:1px}',
       '.bili3x-pnl-slider{-webkit-appearance:none;width:100%;height:22px;margin:2px 0;background:transparent;cursor:pointer}',
-      '.bili3x-pnl-slider::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:#F1DCE3}',
-      '.bili3x-pnl-slider::-webkit-slider-thumb{-webkit-appearance:none;width:17px;height:17px;margin-top:-6px;',
-      'border:0;border-radius:50%;background:#E9557F;box-shadow:0 1px 4px rgba(233,85,127,.42)}',
-      '.bili3x-pnl-scale{display:flex;justify-content:space-between;font-size:10px;color:#B4B7BC;margin-bottom:9px}',
+      '.bili3x-pnl-slider::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,rgba(150,120,105,.16),rgba(200,168,150,.3))}',
+      '.bili3x-pnl-slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6.5px;',
+      'border:2px solid rgba(255,255,255,.9);border-radius:50%;background:linear-gradient(145deg,#E3CABC,#8D7365);',
+      'box-shadow:0 2px 8px rgba(150,120,105,.36),0 0 0 3px rgba(150,120,105,.08)}',
+      '.bili3x-pnl-scale{display:flex;justify-content:space-between;font-size:10px;color:#B5A398;margin-bottom:9px}',
       '.bili3x-pnl-presets{display:flex;gap:4px;margin-bottom:9px}',
-      '.bili3x-pnl-presets button{flex:1;min-width:0;height:26px;padding:0;border:1px solid #ECEDEF;',
-      'border-radius:7px;background:#fff;color:#55585E;font:600 11px/1 inherit;cursor:pointer;transition:all .14s}',
-      '.bili3x-pnl-presets button:hover{border-color:#F6C6D5;color:#E9557F}',
-      '.bili3x-pnl-presets button[data-active="1"]{border-color:#E9557F;background:#FDEEF3;color:#E9557F}',
+      '.bili3x-pnl-presets button{flex:1;min-width:0;height:27px;padding:0;border:1px solid rgba(255,255,255,.62);',
+      'border-radius:8px;background:rgba(255,255,255,.38);color:#5E4B41;font:600 11px/1 inherit;cursor:pointer;',
+      'backdrop-filter:blur(8px);transition:all .16s}',
+      '.bili3x-pnl-presets button:hover{border-color:rgba(188,158,140,.9);background:rgba(255,255,255,.62);color:#8D7365}',
+      '.bili3x-pnl-presets button[data-active="1"]{border-color:rgba(150,120,105,.5);background:linear-gradient(145deg,rgba(255,255,255,.62),rgba(250,238,229,.62));color:#8D7365;box-shadow:0 3px 10px rgba(150,120,105,.1),inset 0 1px 0 rgba(255,255,255,.7)}',
       '.bili3x-pnl-fine{display:flex;align-items:center;gap:7px}',
-      '.bili3x-pnl-fine button{width:30px;height:28px;padding:0;border:1px solid #ECEDEF;border-radius:8px;',
-      'background:#fff;color:#55585E;font:600 15px/1 inherit;cursor:pointer}',
-      '.bili3x-pnl-fine button:hover{border-color:#F6C6D5;color:#E9557F}',
-      '.bili3x-pnl-input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid #ECEDEF;',
-      'border-radius:8px;background:#fff;color:#1B1D22;font:600 13px/1 inherit;text-align:center;',
-      'outline:none;font-variant-numeric:tabular-nums}',
-      '.bili3x-pnl-input:focus{border-color:#F3B7CA}',
-      '.bili3x-pnl-sep{height:1px;background:#F0F1F3;margin:10px 0 9px}',
+      '.bili3x-pnl-fine button{width:30px;height:28px;padding:0;border:1px solid rgba(255,255,255,.62);border-radius:9px;',
+      'background:rgba(255,255,255,.38);color:#5E4B41;font:600 15px/1 inherit;cursor:pointer;backdrop-filter:blur(8px);transition:all .16s}',
+      '.bili3x-pnl-fine button:hover{border-color:rgba(188,158,140,.9);background:rgba(255,255,255,.62);color:#8D7365}',
+      '.bili3x-pnl-input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid rgba(255,255,255,.62);',
+      'border-radius:9px;background:rgba(255,255,255,.38);color:#3B2F29;font:600 13px/1 inherit;text-align:center;',
+      'outline:none;font-variant-numeric:tabular-nums;transition:border-color .16s,background .16s}',
+      '.bili3x-pnl-input:focus{border-color:rgba(185,154,136,.95);background:rgba(255,255,255,.6)}',
+      '.bili3x-pnl-sep{height:1px;background:linear-gradient(90deg,transparent,rgba(90,65,50,.09),transparent);margin:10px 0 9px}',
       '.bili3x-pnl-skips{display:flex;flex-direction:column;gap:7px}',
       '.bili3x-sk-row{display:flex;align-items:center;gap:6px}',
-      '.bili3x-sk-chip{height:24px;padding:0 9px;border:1px solid #ECEDEF;border-radius:12px;background:#fff;',
-      'color:#86898F;font:600 11px/1 inherit;cursor:pointer;transition:all .14s;white-space:nowrap;flex:none}',
-      '.bili3x-sk-chip[data-on="1"]{border-color:#E9557F;background:#FDEEF3;color:#E9557F}',
-      '.bili3x-sk-num{width:44px;height:24px;padding:0 4px;border:1px solid #ECEDEF;border-radius:7px;',
-      'background:#fff;color:#1B1D22;font:600 12px/1 inherit;text-align:center;outline:none;font-variant-numeric:tabular-nums}',
-      '.bili3x-sk-num:focus{border-color:#F3B7CA}',
-      '.bili3x-sk-btn{width:22px;height:22px;flex:none;padding:0;border:1px solid #ECEDEF;border-radius:6px;background:#fff;',
-      'color:#55585E;font:600 13px/1 inherit;cursor:pointer}',
-      '.bili3x-sk-btn:hover{border-color:#F6C6D5;color:#E9557F}',
-      '.bili3x-sk-unit{font-size:10px;color:#9A9DA3}',
-      '.bili3x-sk-chain{display:flex;align-items:center;gap:6px;font-size:11px;color:#6E7178;cursor:pointer}',
-      '.bili3x-sk-chain input{width:13px;height:13px;margin:0;accent-color:#E9557F;cursor:pointer}',
-      '.bili3x-pnl-hint{margin:9px 0 0;font-size:10px;color:#9A9DA3;text-align:center}',
-      '.bili3x-panel[data-off="1"] .bili3x-pnl-body{opacity:.5;pointer-events:none}'
+      '.bili3x-sk-chip{height:24px;padding:0 9px;border:1px solid rgba(255,255,255,.62);border-radius:12px;background:rgba(255,255,255,.36);',
+      'color:#8B786B;font:600 11px/1 inherit;cursor:pointer;transition:all .16s;white-space:nowrap;flex:none;backdrop-filter:blur(8px)}',
+      '.bili3x-sk-chip[data-on="1"]{border-color:rgba(150,120,105,.5);background:linear-gradient(145deg,rgba(255,255,255,.62),rgba(250,238,229,.6));color:#8D7365}',
+      '.bili3x-sk-num{width:44px;height:24px;padding:0 4px;border:1px solid rgba(255,255,255,.62);border-radius:8px;',
+      'background:rgba(255,255,255,.38);color:#3B2F29;font:600 12px/1 inherit;text-align:center;outline:none;font-variant-numeric:tabular-nums}',
+      '.bili3x-sk-num:focus{border-color:rgba(185,154,136,.95);background:rgba(255,255,255,.6)}',
+      '.bili3x-sk-btn{width:22px;height:22px;flex:none;padding:0;border:1px solid rgba(255,255,255,.62);border-radius:7px;background:rgba(255,255,255,.38);',
+      'color:#5E4B41;font:600 13px/1 inherit;cursor:pointer;transition:all .16s}',
+      '.bili3x-sk-btn:hover{border-color:rgba(188,158,140,.9);background:rgba(255,255,255,.62);color:#8D7365}',
+      '.bili3x-sk-unit{font-size:10px;color:#9B887B}',
+      '.bili3x-sk-chain{display:flex;align-items:center;gap:6px;font-size:11px;color:#5E4B41;cursor:pointer}',
+      '.bili3x-sk-chain input{width:13px;height:13px;margin:0;accent-color:#8D7365;cursor:pointer}',
+      '.bili3x-ad-chip{height:20px;padding:0 8px;border-radius:10px;font-size:10.5px;align-self:center}',
+      '.bili3x-ad-note{color:#9B887B;font-variant-numeric:tabular-nums}',
+      '.bili3x-pnl-hint{margin:9px 0 0;font-size:10px;color:#9B887B;text-align:center}',
+      '.bili3x-panel[data-off="1"] .bili3x-pnl-body{opacity:.5;pointer-events:none}',
+      /* 面板里的截图入口 */
+      '.bili3x-shot-row{display:flex;gap:6px;margin-top:2px}',
+      '.bili3x-shot-row button{flex:1;min-width:0;height:28px;padding:0;border:1px solid rgba(255,255,255,.62);border-radius:9px;',
+      'background:rgba(255,255,255,.38);color:#5E4B41;font:600 11.5px/1 inherit;cursor:pointer;backdrop-filter:blur(8px);transition:all .16s}',
+      '.bili3x-shot-row button:hover{border-color:rgba(188,158,140,.9);background:rgba(255,255,255,.62);color:#8D7365}',
+      '.bili3x-shot-row button:active{transform:scale(.98)}',
+      '.bili3x-shot-tip{font-size:10px;color:#B5A398;text-align:center;margin:5px 0 0}',
+      /* 悬浮球悬停 1 秒：收纳长条列表 */
+      '.bili3x-hoverlist{position:fixed;z-index:2147483646;display:none;flex-direction:column;width:300px;max-height:min(62vh,460px);',
+      'border-radius:18px;border:1px solid rgba(255,255,255,.74);color:#3B2F29;isolation:isolate;overflow:hidden;',
+      'background:linear-gradient(155deg,rgba(255,255,255,.9),rgba(255,249,244,.72) 58%,rgba(255,255,255,.76));',
+      'backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);',
+      'box-shadow:0 22px 56px rgba(70,48,40,.26),0 4px 14px rgba(70,48,40,.13),inset 0 1px 0 rgba(255,255,255,.95);',
+      'opacity:0;transform:translateY(8px) scale(.98);transition:opacity .18s ease,transform .3s cubic-bezier(.22,1,.36,1);pointer-events:none;',
+      'font:400 12px/1.4 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}',
+      '.bili3x-hoverlist::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;',
+      'background:radial-gradient(120% 55% at 10% 0%,rgba(255,255,255,.82),rgba(255,255,255,0) 60%)}',
+      '.bili3x-hoverlist > *{position:relative;z-index:1}',
+      '.bili3x-hoverlist[data-show="1"]{opacity:1;transform:none;pointer-events:auto}',
+      '.bili3x-hl-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 13px 9px;border-bottom:1px solid rgba(90,65,50,.08);flex:none}',
+      '.bili3x-hl-head b{font-size:12.5px;letter-spacing:.1px}',
+      '.bili3x-hl-head span{font-size:10.5px;color:#9B887B;font-variant-numeric:tabular-nums}',
+      '.bili3x-hl-body{overflow:auto;padding:5px 7px 7px;flex:1;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(150,120,105,.3) transparent}',
+      '.bili3x-hl-body::-webkit-scrollbar{width:6px}',
+      '.bili3x-hl-body::-webkit-scrollbar-thumb{border-radius:99px;background:rgba(150,120,105,.28)}',
+      '.bili3x-hl-body::-webkit-scrollbar-track{background:transparent}',
+      '.bili3x-hl-gtitle{font-size:10px;color:#9B887B;padding:7px 9px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.bili3x-hl-item{display:flex;flex-direction:column;gap:2px;width:100%;padding:7px 9px;border:1px solid transparent;border-radius:10px;',
+      'background:transparent;text-align:left;cursor:pointer;font:inherit;color:inherit;transition:background .16s,border-color .16s,box-shadow .16s}',
+      '.bili3x-hl-item:hover{background:rgba(150,120,105,.09);border-color:rgba(255,255,255,.58);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}',
+      '.bili3x-hl-site{font-size:9.5px;line-height:1.2;color:#8D7365}',
+      '.bili3x-hl-title{font-size:11.5px;line-height:1.35;color:#3B2F29;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.bili3x-hl-empty{padding:24px 12px;text-align:center;color:#9B887B;font-size:11.5px}',
+      '.bili3x-hl-foot{flex:none;padding:8px 9px 9px;border-top:1px solid rgba(90,65,50,.08)}',
+      '.bili3x-hl-foot button{width:100%;height:30px;border:1px solid rgba(255,255,255,.6);border-radius:10px;',
+      'background:linear-gradient(145deg,rgba(255,255,255,.56),rgba(250,238,229,.58));color:#8D7365;',
+      'font:600 11.5px/1 inherit;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.65);transition:background .16s}',
+      '.bili3x-hl-foot button:hover{background:linear-gradient(145deg,rgba(255,255,255,.76),rgba(243,229,219,.72))}'
     ].join('');
 
     var style = document.createElement('style');
@@ -867,12 +1127,164 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
+  function collectModeLabel() {
+    if (collectInfo.mode === 'current') return '只收当前网页';
+    if (collectInfo.mode === 'others') return '保留当前、收其他';
+    return '全部收纳';
+  }
+
+  /* ---------------- 4.8 悬浮球悬停收纳列表 ----------------
+     鼠标停在胶囊上 1 秒，弹出长条列表；点任意一条直接开网页。 */
+  var hoverList = null;
+  var hoverTimer = 0;
+  var hoverHideTimer = 0;
+  var hoverShown = false;
+
+  function hostOf(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+  }
+
+  function hideHoverList() {
+    clearTimeout(hoverTimer);
+    hoverTimer = 0;
+    clearTimeout(hoverHideTimer);
+    hoverHideTimer = 0;
+    hoverShown = false;
+    if (hoverList) {
+      hoverList.setAttribute('data-show', '0');
+      hoverList.style.display = 'none';
+    }
+    armBadgeIdle();
+  }
+
+  function scheduleHideHover() {
+    clearTimeout(hoverHideTimer);
+    hoverHideTimer = setTimeout(hideHoverList, 180);
+  }
+
+  function positionHoverList() {
+    if (!hoverList || !badge) return;
+    var w = Math.min(300, window.innerWidth - 16);
+    hoverList.style.width = w + 'px';
+    var r = badge.getBoundingClientRect();
+    var left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+    hoverList.style.left = left + 'px';
+    var maxH = Math.min(460, Math.max(160, window.innerHeight * 0.62));
+    hoverList.style.maxHeight = maxH + 'px';
+    var h = hoverList.offsetHeight || 0;
+    var gap = 8;
+    var top = r.top - gap - h;
+    if (top < 8) top = Math.min(window.innerHeight - h - 8, r.bottom + gap);
+    hoverList.style.top = Math.max(8, top) + 'px';
+  }
+
+  function renderHoverList() {
+    if (!hoverList) return;
+    var body = hoverList.querySelector('.bili3x-hl-body');
+    var countEl = hoverList.querySelector('.bili3x-hl-head span');
+    if (!body) return;
+    body.textContent = '';
+    var total = 0;
+    (collectGroups || []).forEach(function (g) {
+      var tabs = (g && g.tabs) || [];
+      if (!tabs.length) return;
+      var gt = document.createElement('div');
+      gt.className = 'bili3x-hl-gtitle';
+      gt.textContent = g.title || '';
+      body.appendChild(gt);
+      tabs.forEach(function (t) {
+        var url = (t && t.url) || '';
+        if (!/^https?:\/\//i.test(url)) return;
+        var item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'bili3x-hl-item';
+        item.setAttribute('data-url', url);
+        var site = document.createElement('span');
+        site.className = 'bili3x-hl-site';
+        site.textContent = hostOf(url) || '网页';
+        var title = document.createElement('span');
+        title.className = 'bili3x-hl-title';
+        title.textContent = (t && t.title) || url;
+        item.appendChild(site);
+        item.appendChild(title);
+        body.appendChild(item);
+        total++;
+      });
+    });
+    if (!total) {
+      var empty = document.createElement('div');
+      empty.className = 'bili3x-hl-empty';
+      empty.textContent = '收纳夹还是空的，双击悬浮球收一批网页';
+      body.appendChild(empty);
+    }
+    if (countEl) countEl.textContent = total + ' 个页面';
+  }
+
+  function showHoverList() {
+    hoverTimer = 0;
+    if (!badge || badgeDragging || badge.style.display === 'none') return;
+    if (panel && panel.getAttribute('data-open') === '1') return;
+    if (!hoverList) buildHoverList();
+    renderHoverList();
+    var host = document.fullscreenElement || document.documentElement;
+    if (host && hoverList.parentNode !== host) host.appendChild(hoverList);
+    hoverList.style.display = 'flex';
+    hoverList.setAttribute('data-show', '0');
+    hoverShown = true;
+    stopBadgeIdle();
+    positionHoverList();
+    requestAnimationFrame(function () {
+      if (!hoverList) return;
+      hoverList.setAttribute('data-show', '1');
+      positionHoverList();
+    });
+  }
+
+  function buildHoverList() {
+    if (hoverList) return;
+    hoverList = document.createElement('div');
+    hoverList.className = 'bili3x-hoverlist';
+    hoverList.innerHTML = '<div class="bili3x-hl-head"><b>网页收纳</b><span>0 个页面</span></div>' +
+      '<div class="bili3x-hl-body"></div>' +
+      '<div class="bili3x-hl-foot"><button type="button" data-act="open">打开收纳夹</button></div>';
+    hoverList.addEventListener('mouseenter', function () {
+      clearTimeout(hoverHideTimer);
+      hoverHideTimer = 0;
+    });
+    hoverList.addEventListener('mouseleave', scheduleHideHover);
+    hoverList.addEventListener('click', function (ev) {
+      var item = ev.target && ev.target.closest ? ev.target.closest('[data-url]') : null;
+      if (item) {
+        var url = item.getAttribute('data-url') || '';
+        if (/^https?:\/\//i.test(url)) {
+          try { document.dispatchEvent(new CustomEvent('bili3x:openurl', { detail: url })); } catch (e) { /* 忽略 */ }
+        }
+        hideHoverList();
+        return;
+      }
+      var act = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
+      if (act && act.getAttribute('data-act') === 'open') {
+        hideHoverList();
+        try { document.dispatchEvent(new CustomEvent('bili3x:opencollector')); } catch (e) { /* 忽略 */ }
+      }
+    });
+    (document.fullscreenElement || document.documentElement).appendChild(hoverList);
+  }
+
+  window.addEventListener('scroll', function () {
+    if (hoverShown) positionHoverList();
+  }, { capture: true, passive: true });
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') hideHoverList();
+  }, true);
+
   function buildBadge() {
     injectStyle();
     badge = document.createElement('div');
     badge.className = 'bili3x-badge';
     badge.setAttribute('data-on', '1');
-    badge.title = '单击打开倍速面板 · 滚轮调速 · 拖动移位 · 双击复位';
+    badge.title = '单击打开倍速面板 · 双击：' + collectModeLabel() + ' · 滚轮调速 · 拖动移位';
 
     var dot = document.createElement('span');
     dot.className = 'bili3x-dot';
@@ -897,8 +1309,15 @@
       badge.style.bottom = 'auto';
     }
 
+    badge.addEventListener('mouseenter', function () {
+      if (badgeDragging) return;
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(showHoverList, 1000);
+    });
+    badge.addEventListener('mouseleave', scheduleHideHover);
+
     bindBadge();
-    (document.fullscreenElement || document.body || document.documentElement).appendChild(badge);
+    (document.fullscreenElement || document.documentElement).appendChild(badge);
     renderBadge();
   }
 
@@ -912,7 +1331,9 @@
 
     badge.addEventListener('pointerdown', function (ev) {
       if (ev.button !== 0) return;
+      hideHoverList();
       dragging = true;
+      badgeDragging = true;
       moved = false;
       startX = ev.clientX;
       startY = ev.clientY;
@@ -940,6 +1361,8 @@
     badge.addEventListener('pointerup', function (ev) {
       if (!dragging) return;
       dragging = false;
+      badgeDragging = false;
+      armBadgeIdle();
       try { badge.releasePointerCapture(ev.pointerId); } catch (e) { /* 忽略 */ }
       if (moved) {
         var rect = badge.getBoundingClientRect();
@@ -954,7 +1377,14 @@
     badge.addEventListener('dblclick', function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
-      setRate(DEF);
+      /* Alt+双击：复位倍速；双击：像 OneTab 一样把当前窗口收进收纳夹 */
+      if (ev.altKey) { setRate(DEF); toast('已复位到 ' + fmt(DEF) + '×'); return; }
+      toast('正在收纳当前窗口…');
+      try {
+        document.dispatchEvent(new CustomEvent('bili3x:collect'));
+      } catch (e) {
+        toast('收纳失败：' + ((e && e.message) || e));
+      }
     });
 
     badge.addEventListener('wheel', function (ev) {
@@ -981,6 +1411,7 @@
       '<div class="bili3x-pnl-head">',
       '<span class="bili3x-pnl-title"><span class="lg">n×</span>倍速调节</span>',
       '<span class="bili3x-pnl-tools">',
+      '<button class="bili3x-sk-chip bili3x-ad-chip" data-k="adBlock" type="button" title="清除 B 站广告">广告</button>',
       '<button class="bili3x-power" data-on="1" type="button" title="总开关"><span class="k"></span></button>',
       '<button class="bili3x-close" type="button" title="关闭">×</button>',
       '</span></div>',
@@ -1020,12 +1451,17 @@
       '</div>',
       '<label class="bili3x-sk-chain"><input type="checkbox" data-k="chainOnly"><span>只在连播时跳片头</span></label>',
       '</div>',
+      '<div class="bili3x-shot-row">',
+      '<button type="button" data-shot="region">区域截图</button>',
+      '<button type="button" data-shot="full">整页长截图</button>',
       '</div>',
-      '<p class="bili3x-pnl-hint">v3.0 · 任意网站视频 · 滚轮调速</p>'
+      '<p class="bili3x-shot-tip">Alt+Shift+S 区域 · Alt+Shift+F 整页</p>',
+      '</div>',
+      '<p class="bili3x-pnl-hint">v3.9.9 · <span class="bili3x-ad-note">已清 0 处广告</span> · 面板 2 秒虚化 / 3 秒收起</p>'
     ].join('');
 
     wirePanel();
-    (document.fullscreenElement || document.body || document.documentElement).appendChild(panel);
+    (document.fullscreenElement || document.documentElement).appendChild(panel);
     renderPanel();
   }
 
@@ -1104,6 +1540,7 @@
 
     bindChip('introSkip', '片头跳过已开', '片头跳过已关');
     bindChip('outroSkip', '片尾跳过已开', '片尾跳过已关');
+    bindChip('adBlock', '清除广告已开', '广告已恢复显示');
 
     var introNum = q('[data-k="introSec"]');
     introNum.addEventListener('change', function () { setSec('introSec', introNum.value, 15); });
@@ -1136,6 +1573,15 @@
       toast(config.chainOnly ? '只在连播时跳片头：单独打开的视频不跳' : '每个视频都会跳片头');
     });
 
+    var shotRow = q('.bili3x-shot-row');
+    var shotTip = q('.bili3x-shot-tip');
+    if (shotRow) shotRow.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button[data-shot]');
+      if (!btn) return;
+      ev.stopPropagation();
+      requestShot(btn.getAttribute('data-shot'));
+    });
+
     /* 面板内交互不要冒泡到站点播放器（避免误触暂停/隐藏控件） */
     panel.addEventListener('keydown', function (ev) { ev.stopPropagation(); }, true);
     panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
@@ -1161,14 +1607,169 @@
 
   function openPanel() {
     if (!panel) return;
+    hideHoverList();
+    panel.removeAttribute('data-idle');
     panel.setAttribute('data-open', '1');
     positionPanel();
     renderPanel();
+    armIdle();
+    wakeBadge();
   }
 
   function closePanel() {
-    if (panel) panel.setAttribute('data-open', '0');
+    stopIdle();
+    if (panel) {
+      panel.removeAttribute('data-idle');
+      panel.setAttribute('data-open', '0');
+    }
+    armBadgeIdle();
   }
+
+  function stopIdle() {
+    if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = 0; }
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; }
+  }
+
+  /* 第一阶段：静止 1 秒 → 挂 data-idle，CSS 开始慢慢糊掉 */
+  function armIdle() {
+    stopIdle();
+    if (!panel || panel.getAttribute('data-open') !== '1') return;
+    fadeTimer = setTimeout(startFade, PANEL_FADE_MS);
+  }
+
+  function startFade() {
+    fadeTimer = 0;
+    if (!panel || panel.getAttribute('data-open') !== '1') return;
+    if (sliderDragging) { armIdle(); return; }   /* 手还在滑块上：松手后再计时 */
+    panel.setAttribute('data-idle', '1');
+    hideTimer = setTimeout(finishHide, PANEL_GONE_MS - PANEL_FADE_MS);
+  }
+
+  /* 第二阶段：到 2 秒，动画刚好走完，正式收起并清掉标记 */
+  function finishHide() {
+    hideTimer = 0;
+    if (!panel) return;
+    closePanel();
+  }
+
+  function noteActivity() {
+    if (!panel || panel.getAttribute('data-open') !== '1') return;
+    if (panel.getAttribute('data-idle') === '1') panel.removeAttribute('data-idle');  /* 虚化途中回来 */
+    armIdle();
+  }
+
+  /* 鼠标一动就把倒计时清零：静止 2 秒才收起，读的时候晃一下鼠标就还在 */
+  ['pointermove', 'pointerdown', 'wheel', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, noteActivity, { capture: true, passive: true });
+  });
+
+  /* ---------------- 4.5 悬浮球闲置隐藏 ----------------
+     「有动静才在」：静止 2 秒淡出，同时让出点击；鼠标一动立刻回来。
+     默认**只全屏时生效** —— 普通页面里悬浮球常显，不然容易以为扩展没生效；
+     想普通页面也淡出，把设置里的「只在全屏淡出」关掉。 */
+  var BADGE_IDLE_MS = 2000;
+  var badgeIdleTimer = 0;
+  var badgeDragging = false;
+  var badgeWakeAt = 0;
+  var badgeShown = false;
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  /* 上次在更大的窗口/全屏里拖过悬浮球，坐标可能落在当前视口外；
+     每次挂载和窗口尺寸变化都夹回可视区域，否则会「只有全屏才看得到」。 */
+  function clampBadgeToViewport() {
+    if (!badge) return;
+    if (!badge.style.left || badge.style.right !== 'auto') return;
+    var r = badge.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    var maxX = Math.max(0, window.innerWidth - r.width - 4);
+    var maxY = Math.max(0, window.innerHeight - r.height - 4);
+    var x = Math.min(Math.max(0, r.left), maxX);
+    var y = Math.min(Math.max(0, r.top), maxY);
+    if (Math.abs(x - r.left) > 0.5 || Math.abs(y - r.top) > 0.5) {
+      badge.style.left = x + 'px';
+      badge.style.top = y + 'px';
+      try {
+        localStorage.setItem('bili3x-badge', JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
+      } catch (e) { /* 忽略 */ }
+    }
+  }
+
+  window.addEventListener('resize', function () {
+    clampBadgeToViewport();
+    if (hoverShown) positionHoverList();
+  }, { passive: true });
+
+  function idleAllowed() {
+    /* v3.9.3：鼠标静止 2 秒就淡出，所有页面一致；一动就回来 */
+    return true;
+  }
+
+  function stopBadgeIdle() {
+    if (badgeIdleTimer) { clearTimeout(badgeIdleTimer); badgeIdleTimer = 0; }
+  }
+
+  function sleepBadge() {
+    badgeIdleTimer = 0;
+    if (!badge || !idleAllowed()) return;
+    if (badge.style.display === 'none') return;
+    if (badgeDragging) return;
+    if (hoverShown) return;
+    if (panel && panel.getAttribute('data-open') === '1') return;
+    badge.setAttribute('data-idle', '1');
+  }
+
+  function armBadgeIdle() {
+    stopBadgeIdle();
+    if (!badge) return;
+    if (badge.style.display === 'none') { badge.removeAttribute('data-idle'); return; }
+    if (!idleAllowed()) { badge.removeAttribute('data-idle'); return; }
+    if (badgeDragging) return;
+    if (hoverShown) return;
+    if (panel && panel.getAttribute('data-open') === '1') return;
+    badgeIdleTimer = setTimeout(sleepBadge, BADGE_IDLE_MS);
+  }
+
+  function wakeBadge() {
+    if (!badge) return;
+    if (badge.getAttribute('data-idle') === '1') badge.removeAttribute('data-idle');
+    var now = Date.now();
+    if (now - badgeWakeAt < 200) return;   /* 高频 mousemove 不必每次都重排定时器 */
+    badgeWakeAt = now;
+    armBadgeIdle();
+  }
+
+  ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchmove'].forEach(function (ev) {
+    window.addEventListener(ev, wakeBadge, { capture: true, passive: true });
+  });
+
+  /* ---------------- 4.7 截图入口 ----------------
+     主世界没有 chrome.*，把请求交给 bridge.js 转发给后台；后台再调 shot/ 模块。 */
+  function requestShot(mode) {
+    if (!IS_TOP) return;
+    closePanel();
+    try {
+      document.dispatchEvent(new CustomEvent('bili3x:shot', { detail: JSON.stringify({ mode: mode === 'full' ? 'full' : 'region' }) }));
+    } catch (e) { /* 忽略 */ }
+    toast(mode === 'full' ? '正在准备整页长截图…' : '点一下要截的可滚动区域，Esc 取消');
+  }
+
+  /* 双击悬浮球收纳：后台把当前窗口收进收纳夹（失败时给提示） */
+  document.addEventListener('bili3x:collectres', function (ev) {
+    var d = null;
+    try { d = JSON.parse(ev.detail); } catch (e) { d = null; }
+    if (!d) return;
+    if (d.ok) toast('已收纳 ' + (d.count || 0) + ' 个页面');
+    else toast('收纳失败：' + (d.error || '未知原因'));
+  });
+
+  document.addEventListener('bili3x:shotres', function (ev) {
+    var d = null;
+    try { d = JSON.parse(ev.detail); } catch (e) { return; }
+    if (d && d.ok === false) toast('截图没启动：' + (d.error || '未知原因'));
+  });
 
   function togglePanel() {
     if (!panel) return;
@@ -1205,44 +1806,97 @@
 
     var chain = panel.querySelector('[data-k="chainOnly"]');
     if (chain) chain.checked = !!config.chainOnly;
+
+    var adChip = panel.querySelector('[data-k="adBlock"]');
+    if (adChip) adChip.setAttribute('data-on', config.adBlock ? '1' : '0');
+    try {
+      var seen = Number(document.documentElement.getAttribute('data-b3x-ad-count'));
+      if (isFinite(seen) && seen > adHits) adHits = seen;
+    } catch (e) { /* 忽略 */ }
+    var adNote = panel.querySelector('.bili3x-ad-note');
+    if (adNote) adNote.textContent = config.adBlock ? ('已清 ' + adHits + ' 处广告') : '广告已关';
+
+    var shotRow = panel.querySelector('.bili3x-shot-row');
+    if (shotRow) shotRow.style.display = config.shotBtn ? '' : 'none';
+    var shotTip = panel.querySelector('.bili3x-shot-tip');
+    if (shotTip) shotTip.style.display = config.shotBtn ? '' : 'none';
   }
+
+  /* 收纳夹计数 / 收纳方式（bridge 从 storage 推过来） */
+  document.addEventListener('bili3x:collectinfo', function (ev) {
+    try {
+      var d = JSON.parse(ev.detail);
+      if (!d) return;
+      collectInfo = {
+        count: Math.max(0, Number(d.count) || 0),
+        mode: (d.mode === 'current' || d.mode === 'others') ? d.mode : 'all'
+      };
+      collectGroups = Array.isArray(d.groups) ? d.groups : [];
+      if (hoverShown) { renderHoverList(); positionHoverList(); }
+    } catch (e) { /* 忽略 */ }
+  });
+
+  /* adblock.js 清一处就报一次（400ms 合并）；面板开着时数字跟着走 */
+  document.addEventListener('bili3x:adstat', function (ev) {
+    try {
+      var d = JSON.parse(ev.detail);
+      if (d && typeof d.n === 'number') adHits = d.n;
+    } catch (e) { return; }
+    renderPanel();
+  });
 
   function renderBadge() {
     if (!badge) return;
     badge.setAttribute('data-on', config.enabled ? '1' : '0');
-    badge.setAttribute('title', '全站倍速 v' + VERSION + ' · 暂停锁' + (config.pauseLock ? '开' : '关'));
+    badge.setAttribute('title', '大肥猪 v' + VERSION + ' · 暂停锁' + (config.pauseLock ? '开' : '关') + ' · 双击：' + collectModeLabel() + ' · 滚轮调速');
     var num = badge.querySelector('.bili3x-num');
     if (num) num.textContent = config.enabled ? fmt(config.rate) : '关';
     var x = badge.querySelector('.bili3x-x');
     if (x) x.style.display = config.enabled ? '' : 'none';
-    var show = config.showBadge && hasMainVideo;
+    /* 悬浮球不再依赖「页面里必须有视频」：普通网页/首页/搜索页也常显 */
+    var show = config.showBadge && siteOn();
     badge.style.display = show ? '' : 'none';
+    /* 只在「从无到有」时重新计时：renderBadge 会被轮询频繁调用，
+       每次都 arm 的话闲置计时永远走不到点 */
+    if (!show) {
+      stopBadgeIdle();
+      badge.removeAttribute('data-idle');
+      hideHoverList();
+    } else if (!badgeShown) {
+      badge.removeAttribute('data-idle');
+      wakeBadge();
+    }
+    badgeShown = show;
     if (panel) {
       panel.style.display = show ? '' : 'none';
-      if (!show) panel.setAttribute('data-open', '0');
+      if (!show) { stopIdle(); panel.removeAttribute('data-idle'); panel.setAttribute('data-open', '0'); }
       renderPanel();
     }
   }
 
   function mountBadge() {
     if (!IS_TOP) return;
-    if (!hasMainVideo) {
-      renderBadge();
+    if (!config.showBadge || !siteOn()) {
+      if (badge) renderBadge();
       return;
     }
     if (!badge) {
-      if (!document.body && !document.documentElement) return;
+      if (!document.documentElement) return;
       buildBadge();
       buildPanel();
-      return;
     }
-    var host = document.fullscreenElement || document.body;
+    /* 普通页面挂到 documentElement 而不是 body：B 站等站点会给 body/播放器
+       造层叠上下文，挂 body 时 fixed 的悬浮球可能被播放器整块盖住，
+       看起来就像「只有全屏（top layer）才看得到」。 */
+    var host = document.fullscreenElement || document.documentElement;
     if (host) {
       if (badge.parentNode !== host) host.appendChild(badge);
       if (panel && panel.parentNode !== host) host.appendChild(panel);
+      if (hoverList && hoverList.parentNode !== host) host.appendChild(hoverList);
       if (toastEl && toastEl.parentNode !== host) host.appendChild(toastEl);
     }
     renderBadge();
+    clampBadgeToViewport();
   }
 
   /* 点击面板/悬浮球以外的地方 → 收起面板 */
@@ -1259,7 +1913,7 @@
     document.addEventListener(ev, function () {
       setTimeout(function () {
         mountBadge();
-        if (panel && panel.getAttribute('data-open') === '1') positionPanel();
+          if (panel && panel.getAttribute('data-open') === '1') positionPanel();
       }, 0);
     });
   });
@@ -1271,7 +1925,7 @@
     if (!toastEl) {
       toastEl = document.createElement('div');
       toastEl.className = 'bili3x-toast';
-      (document.fullscreenElement || document.body || document.documentElement).appendChild(toastEl);
+      (document.fullscreenElement || document.documentElement).appendChild(toastEl);
     }
     toastEl.textContent = text;
     toastEl.setAttribute('data-show', '1');
@@ -1301,6 +1955,20 @@
       var code = ev.code || '';
       var key = ev.key || '';
 
+      /* 截图和「只加速 B 站」无关：任何站点都能截 */
+      if (ev.shiftKey && (code === 'KeyS' || key === 'S' || key === 's')) {
+        requestShot('region');
+        ev.preventDefault();
+        return;
+      }
+      if (ev.shiftKey && (code === 'KeyF' || key === 'F' || key === 'f')) {
+        requestShot('full');
+        ev.preventDefault();
+        return;
+      }
+
+      if (!siteOn()) return;
+
       if (code === 'Digit3' || key === '3') {
         toggle();
         ev.preventDefault();
@@ -1324,6 +1992,9 @@
       apply(JSON.parse(ev.detail));
     } catch (e) { /* 忽略 */ }
   });
+
+  /* 首帧 bridge 的收纳信息可能比 main 的监听更早，主动要一次 */
+  try { document.dispatchEvent(new CustomEvent('bili3x:collectrefresh')); } catch (e) { /* 忽略 */ }
 
   try {
     var raw = document.documentElement.getAttribute(ATTR);

@@ -7,6 +7,7 @@
   --muted: #8B786B;
   --line: rgba(174, 150, 134, .24);
   --line-strong: rgba(174, 150, 134, .4);
+  --page-tint: 141, 115, 101;
 }
 
 * {
@@ -54,8 +55,39 @@ body {
     inset 0 2px 2px rgba(255, 255, 255, .96),
     inset 0 -12px 26px rgba(200, 165, 145, .12),
     inset 0 -1px 0 rgba(180, 145, 128, .16);
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
+}
+
+/* 页面取色：工具栏弹层不在网页里，没法真正透出背景，
+   用页面主色给外壳做一层很淡的同色系染色，颜色由 popup.js 注入。 */
+html[data-tone="tint"] {
+  background:
+    radial-gradient(360px 300px at 6% -8%, #FFFFFF 0%, rgba(255, 255, 255, 0) 64%),
+    radial-gradient(320px 260px at 102% 0%, rgba(var(--page-tint), .18) 0%, rgba(var(--page-tint), 0) 58%),
+    radial-gradient(340px 360px at 22% 102%, rgba(var(--page-tint), .08) 0%, rgba(var(--page-tint), 0) 64%),
+    linear-gradient(165deg, #FDF8F3 0%, #F7EDE4 56%, #FEFAF7 100%);
+}
+
+html[data-tone="tint"] .shell {
+  background:
+    radial-gradient(120% 60% at 12% -16%, rgba(255, 255, 255, .80) 0%, rgba(255, 255, 255, 0) 56%),
+    radial-gradient(70% 44% at 106% -8%, rgba(var(--page-tint), .26) 0%, rgba(var(--page-tint), 0) 52%),
+    radial-gradient(90% 60% at 104% 116%, rgba(var(--page-tint), .09) 0%, rgba(var(--page-tint), 0) 62%),
+    linear-gradient(155deg, rgba(255, 250, 245, .82) 0%, rgba(253, 245, 238, .70) 52%, rgba(255, 250, 246, .82) 100%);
+  box-shadow:
+    0 26px 60px rgba(var(--page-tint), .22),
+    0 6px 18px rgba(95, 70, 58, .07),
+    inset 0 2px 2px rgba(255, 255, 255, .96),
+    inset 0 -12px 26px rgba(200, 165, 145, .12),
+    inset 0 -1px 0 rgba(180, 145, 128, .16);
+}
+
+html[data-tone="tint"] .shell::before {
+  background: linear-gradient(145deg,
+    rgba(255, 255, 255, .96) 0%,
+    rgba(255, 255, 255, .45) 22%,
+    rgba(var(--page-tint), .24) 48%,
+    rgba(255, 255, 255, .50) 78%,
+    rgba(255, 255, 255, .90) 100%);
 }
 
 .shell::before {
@@ -90,7 +122,6 @@ body {
   border-radius: 50%;
   pointer-events: none;
   background: radial-gradient(ellipse at 32% 32%, rgba(255, 255, 255, .42) 0%, rgba(255, 255, 255, 0) 70%);
-  filter: blur(12px);
 }
 
 .shell > * {

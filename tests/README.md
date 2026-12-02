@@ -26,6 +26,7 @@
 | `node tests/badge-any-page-regress.mjs` | 无视频普通页也显示悬浮球；不再有左上角图标；静止 2 秒淡出、鼠标唤醒；面板可开；屏幕外坐标夹回视口 | 8/8 |
 | `node tests/collector-modes-regress.mjs` | 收纳设置三种模式保存、自动固定开关与 pinned 标签、弹层文案同步、只收当前/保留当前的后台行为 | 10/10 |
 | `node tests/badge-idle-hide-regress.mjs` | 悬浮球闲置淡出：静止 2 秒隐藏、鼠标唤醒、面板/拖动期间不隐藏、旧配置不影响 | 12/12 |
+| `node tests/popup-tone-regress.mjs` | 工具栏弹层取色：红色页面 tint、白色页面中性、弹层实际应用、无 backdrop 模糊 | 7/7 |
 | `node tests/popup-fold-regress.mjs` | 设置页「开关收纳」：默认收起、已开计数、默认展开偏好持久化 | 13/13 |
 | `node tests/adblock-regress.mjs` | 广告清除：默认开、分类关、自定义规则、关掉立刻还原、非 B 站不加载 | 23/23 |
 | `node tests/pause-fade-regress.mjs` | 暂停淡出：1/2 秒档线性降到 0 再暂停、音量还原、关掉即停、途中播放撤销 | 15/15 |

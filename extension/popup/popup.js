@@ -297,6 +297,32 @@
     });
   }
 
+  /* 页面取色：让弹层外壳带上当前网页的主色（浏览器弹层无法真正透视网页） */
+  function applyPageTone(tone) {
+    var root = document.documentElement;
+    if (!tone || tone.mode !== 'tint' || !tone.rgb || tone.rgb.length !== 3) {
+      root.removeAttribute('data-tone');
+      return;
+    }
+    root.style.setProperty('--page-tint', tone.rgb.join(', '));
+    root.setAttribute('data-tone', 'tint');
+  }
+
+  function requestPageTone() {
+    if (typeof chrome === 'undefined' || !chrome.tabs) return;
+    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+      var tab = tabs && tabs[0];
+      if (!tab || !tab.id) return;
+      try {
+        chrome.tabs.sendMessage(tab.id, { type: 'BILI3X_PAGE_TONE' }, { frameId: 0 }, function (res) {
+          if (chrome.runtime.lastError) return;
+          applyPageTone(res && res.tone);
+        });
+      } catch (e) { /* 忽略 */ }
+    });
+  }
+
+  requestPageTone();
   hydrate();
 
   el.power.addEventListener('click', function () {

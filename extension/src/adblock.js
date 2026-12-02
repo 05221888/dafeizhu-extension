@@ -27,7 +27,7 @@
   if (!/(^|\.)bilibili\.com$/.test(HOST)) return;
   window.__bili3xAd = true;
 
-  var VER = '3.11.0';
+  var VER = '3.12.0';
   var ATTR = 'data-bili3x';
   var MAX_EXTRA = 40;
   var MAX_RULE_LEN = 240;

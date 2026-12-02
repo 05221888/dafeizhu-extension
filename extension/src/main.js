@@ -14,7 +14,7 @@
   if (window.__bili3xMain) return;
   window.__bili3xMain = true;
 
-  var VERSION = '3.11.0';
+  var VERSION = '3.12.0';
   var MIN = 0.25;
   var MAX = 16;
   var DEF = 3;
@@ -1606,7 +1606,7 @@
       '</div>',
       '<p class="bili3x-shot-tip">Alt+Shift+S 区域 · Alt+Shift+F 整页</p>',
       '</div>',
-      '<p class="bili3x-pnl-hint">v3.11.0 · <span class="bili3x-ad-note">已清 0 处广告</span> · 面板 2 秒虚化 / 3 秒收起</p>'
+      '<p class="bili3x-pnl-hint">v3.12.0 · <span class="bili3x-ad-note">已清 0 处广告</span> · 面板 2 秒虚化 / 3 秒收起</p>'
     ].join('');
 
     wirePanel();

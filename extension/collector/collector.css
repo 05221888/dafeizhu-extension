@@ -279,7 +279,7 @@ body {
 
 .tab-host { display: block; margin-top: 1px; font-size: 10.5px; color: #8B786B; }
 
-.row-actions { display: flex; gap: 2px; flex: none; opacity: .55; transition: opacity .12s; }
+.row-actions { display: flex; gap: 2px; flex: none; opacity: .82; transition: opacity .12s; }
 
 .tab-row:hover .row-actions, .tab-row:focus-within .row-actions { opacity: 1; }
 
@@ -296,7 +296,7 @@ body {
 
 .mini-btn:hover { border-color: #B99A88; color: var(--accent); }
 
-.mini-btn.del { width: auto; padding: 0 7px; color: #A08F83; font-size: 10.5px; }
+.mini-btn.del { width: auto; padding: 0 7px; color: #8F6B59; font-size: 11px; }
 
 .mini-btn.del:hover { border-color: #F3B7B7; color: #D64545; }
 

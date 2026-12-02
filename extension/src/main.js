@@ -1120,7 +1120,7 @@
       '.bili3x-hl-item{flex:1;min-width:0;width:auto}',
       '.bili3x-hl-row:hover .bili3x-hl-item{background:transparent;border-color:transparent;box-shadow:none}',
       '.bili3x-hl-del{flex:none;height:24px;padding:0 5px;border:1px solid transparent;border-radius:7px;',
-      'background:transparent;color:#A08F83;font:600 9.5px/1 inherit;cursor:pointer;opacity:.78;transition:all .16s}',
+      'background:transparent;color:#8B6A5A;font:600 10px/1 inherit;cursor:pointer;opacity:.9;transition:all .16s}',
       '.bili3x-hl-del:hover{opacity:1;color:#C94F4F;border-color:rgba(201,79,79,.22);background:rgba(201,79,79,.08)}',
       '.bili3x-hl-foot{flex:none;display:flex;gap:6px;padding:8px 9px 9px;border-top:1px solid rgba(90,65,50,.08)}',
       '.bili3x-hl-foot button{flex:1;height:30px;border:1px solid rgba(255,255,255,.6);border-radius:10px;',

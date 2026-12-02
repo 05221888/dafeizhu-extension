@@ -294,7 +294,7 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
   - 片头不再等 `playing` + 500ms 轮询，改为 `loadedmetadata / canplay / play / seeked / timeupdate` 事件驱动，并在 **metadata 阶段、视频开始播放之前**就 seek 到设定秒数。
   - 轮询兜底从 500ms 收紧到 60ms；片尾在剩余时间刚进入设定值时即触发，不再多播半秒。
   - 实测同一课程页：旧版 `playing` 后约 72ms 才 seek，且 seek 后缓冲约 1.6s 才恢复画面；v2.2.1 在 `playing` 时 `currentTime` 已是 15.04s，**片头 0 帧、无二次缓冲卡顿**。
-- `bilibili-speed-upstream.zip` —— 早期对照包，便于回看。
+- `early-reference.zip` —— 早期对照包，便于回看。
 - `userscripts/` —— 早期备选脚本，仅在无扩展或未登录状态被锁倍速时对照使用。
 
 安装（Chrome 已装在本机 `/Applications/Google Chrome.app`）：

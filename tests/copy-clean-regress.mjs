@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const BAD = /(OneTab|GoFullPage|Tampermonkey|Bilibili-Evolved|h5player|BiliSpeedUp|bili-overdrive|bilibili-speed-enhancer)/i;
+const BAD = /(OneTab|GoFullPage|Tampermonkey|Bilibili-Evolved|h5player|BiliSpeedUp|bili-overdrive|bilibili-speed)/i;
 let fail = 0;
 const ck = (ok, m) => { console.log((ok ? "PASS " : "FAIL ") + m); if (!ok) fail++; };
 

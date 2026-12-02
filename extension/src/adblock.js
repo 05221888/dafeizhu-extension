@@ -13,7 +13,7 @@
  *      关闭时规则整体失效，被隐藏的卡片立刻还原，不刷新页面。
  *   2) 只扫描「新插入的节点」找「广告」角标（B 站改类名时的兜底），
  *      命中打 data-b3x-ad-hit，交给 CSS 隐藏 —— 不 remove 节点，
- *      不会和 React/vue 的列表复用打架。
+ *      不会和前端框架的列表复用打架。
  *   3) 播放器贴片：点「跳过」按钮；没有跳过按钮才暂停并静音广告视频。
  *      出现「开通大会员」字样的按钮一律不点。
  */
@@ -27,7 +27,7 @@
   if (!/(^|\.)bilibili\.com$/.test(HOST)) return;
   window.__bili3xAd = true;
 
-  var VER = '3.12.0';
+  var VER = '3.12.1';
   var ATTR = 'data-bili3x';
   var MAX_EXTRA = 40;
   var MAX_RULE_LEN = 240;

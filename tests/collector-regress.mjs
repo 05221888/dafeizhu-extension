@@ -1,4 +1,4 @@
-// 网页收纳（OneTab 式）：真扩展环境里收纳整窗标签、恢复、删除
+// 网页收纳：真扩展环境里收纳整窗标签、恢复、删除
 import { chromium } from "file:///Users/wuwu/D%E7%9B%98/%E4%B8%80%E5%8F%B7%E5%AE%9E%E9%AA%8C%E4%B9%A6/node_modules/playwright/index.mjs";
 
 const EXT = "/Users/wuwu/D盘/bilibili-auto-speed/extension";

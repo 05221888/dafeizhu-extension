@@ -1,6 +1,6 @@
 /* 大肥猪 · 全站倍速 —— service worker
  * 两件事：
- *  1) 截图模块的路由（照搬「长截图」的 GoFullPage 架构：SW 只开窗口，不在 SW 里截图）
+ *  1) 截图模块的路由（采集工作页架构：SW 只开窗口，不在 SW 里截图）
  *  2) 页面面板 / 设置弹层发来的「开始截图」请求
  * 截图/拼接/导出都在 shot/capture.html 这个扩展页里做，原因见 shot/README 注释。
  */
@@ -127,7 +127,7 @@ async function startShot(mode, tabId) {
   return { ok: true, mode: 'region' };
 }
 
-/* ---------------- 网页收纳（OneTab 式） ---------------- */
+/* ---------------- 网页收纳（整窗收纳） ---------------- */
 
 const COLLECT_KEY = 'bili3xCollect';
 const COLLECT_PREFS_KEY = 'bili3xCollectPrefs';

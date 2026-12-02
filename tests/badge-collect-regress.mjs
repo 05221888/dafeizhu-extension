@@ -1,4 +1,4 @@
-// 双击胶囊悬浮球 = OneTab 式收纳当前窗口（替代上一轮的「收成侧边小条」）
+// 双击胶囊悬浮球 = 收纳当前窗口（替代上一轮的「收成侧边小条」）
 import { chromium } from "file:///Users/wuwu/D%E7%9B%98/%E4%B8%80%E5%8F%B7%E5%AE%9E%E9%AA%8C%E4%B9%A6/node_modules/playwright/index.mjs";
 import { ensureFixture } from "./_fixture.mjs";
 

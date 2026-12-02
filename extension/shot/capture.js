@@ -1,6 +1,6 @@
-// 长截图 · 采集工作页（照搬 GoFullPage 的架构）
+// 长截图 · 采集工作页
 // 为什么不放在 service worker：MV3 SW 会被回收、且 captureVisibleTab 在 SW 里
-// 受配额限制只能整秒等；放在扩展页面（有 DOM、常驻渲染进程）就能像 GoFullPage 那样
+// 受配额限制只能整秒等；放在扩展页面（有 DOM、常驻渲染进程）就能
 // 「滚动完立刻截、撞配额只等 50ms 再试」。
 //
 // 关键前提：本页必须**不影响目标页成为其窗口的 active 标签**，
@@ -46,7 +46,7 @@ function fail(msg) {
   setTimeout(() => window.close(), 8000);
 }
 
-// ★ GoFullPage 同款：不预设帧间隔，撞配额 sleep(50) 无限重试
+// ★ 成熟做法：不预设帧间隔，撞配额 sleep(50) 无限重试
 // 让目标窗口成为前台（否则后台窗口不重绘，截图会拿到旧帧）
 let capWinId = null;
 async function focusTargetWindow(windowId) {
@@ -235,7 +235,7 @@ async function captureOnce(windowId) {
       if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sy, sw, sh, 0, dy, sw, sh);
     }
 
-    // 5) 导出：canvas.toBlob → createObjectURL → downloads（GoFullPage 同款）
+    // 5) 导出：canvas.toBlob → createObjectURL → downloads
     setProg(tops.length, tops.length, '正在导出…');
     const mime = FORMAT === 'jpeg' ? 'image/jpeg' : 'image/png';
     const blob = await new Promise(res => canvas.toBlob(

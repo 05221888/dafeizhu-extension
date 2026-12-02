@@ -21,11 +21,12 @@
 | `node tests/shot-rect-drag-regress.mjs` | 无滚动区域时按住拖动框选：提示、实时尺寸、松手回报 rect、采集窗 rect 模式、编辑器尺寸 | 8/8 |
 | `node tests/badge-collect-regress.mjs` | 双击悬浮球收纳当前窗口：高 z-index 遮罩下仍置顶、打开收纳夹、收走普通标签、固定标签保留、扩展角标为空、无左上角图标 | 7/7 |
 | `node tests/badge-hover-list-regress.mjs` | 悬浮球悬停 1 秒出收纳长条列表、分组标题、点条目直接开网页、点完收起、打开收纳夹 | 8/8 |
-| `node tests/collector-regress.mjs` | OneTab 式网页收纳：分组、固定标签保留、恢复、单条/整组删除、清空、角标 | 10/10 |
+| `node tests/collector-regress.mjs` | 整窗网页收纳：分组、固定标签保留、恢复、单条/整组删除、清空、角标 | 10/10 |
 | `node tests/collector-prefs-regress.mjs` | 收纳设置：相同网页去重、打开后移除、悬浮窗内联设置、单条移除 | 16/16 |
 | `node tests/badge-any-page-regress.mjs` | 无视频普通页也显示悬浮球；不再有左上角图标；静止 2 秒淡出、鼠标唤醒；面板可开；屏幕外坐标夹回视口 | 8/8 |
 | `node tests/collector-modes-regress.mjs` | 收纳设置三种模式保存、自动固定开关与 pinned 标签、弹层文案同步、只收当前/保留当前的后台行为 | 10/10 |
 | `node tests/badge-idle-hide-regress.mjs` | 悬浮球闲置淡出：静止 2 秒隐藏、鼠标唤醒、面板/拖动期间不隐藏、旧配置不影响 | 12/12 |
+| `node tests/copy-clean-regress.mjs` | 对外文案不出现其他项目名/对比话术；自动固定文案为「固定在标签栏最左侧」 | 5/5 |
 | `node tests/popup-tone-regress.mjs` | 工具栏弹层取色：红色页面 tint、白色页面中性、弹层实际应用、无 backdrop 模糊 | 7/7 |
 | `node tests/popup-fold-regress.mjs` | 设置页「开关收纳」：默认收起、已开计数、默认展开偏好持久化 | 13/13 |
 | `node tests/adblock-regress.mjs` | 广告清除：默认开、分类关、自定义规则、关掉立刻还原、非 B 站不加载 | 23/23 |

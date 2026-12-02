@@ -1,10 +1,10 @@
 # 大肥猪 · 全站倍速扩展
 
 大肥猪（原「全站倍速 · 任意调速」）是一个 Chrome / Chromium 的 MV3 扩展：
-任意网页视频 **0.25×–16×**，B 站去广告，区域截图与整页长截图，OneTab 式网页收纳；
+任意网页视频 **0.25×–16×**，B 站去广告，区域截图与整页长截图，整窗网页收纳；
 悬浮胶囊、液态玻璃面板、猪猪图标，全站在线。
 
-当前版本：**v3.12.0**
+当前版本：**v3.12.1**
 
 - GitHub：<https://github.com/05221888/dafeizhu-extension>
 - Gitee：<https://gitee.com/wushenghuang/dafeizhu-extension>
@@ -86,7 +86,7 @@
 
 > v3.8 追加（2026-12-02）：三件事。
 > ① 把本机另一个扩展「长截图 · 全屏 / 区域二合一」整个并进来，并修好真环境里的两个硬伤（权限与编辑器窗口）。
-> ② 新增 **OneTab 式网页收纳**：一键把当前窗口的标签页收进一个页面，可分组的恢复/删除/搜索。
+> ② 新增 **整窗网页收纳**：一键把当前窗口的标签页收进一个页面，可分组的恢复/删除/搜索。
 > ③ 修正悬浮球可见性：**普通页面常显**，只有全屏才「闲着淡出」；上一轮「双击收成小条」已移除，
 > 双击改为**收纳当前窗口**，`Alt + 双击` 复位倍速。
 > 当时版本 **3.8.1**；细节见「三·补3」。
@@ -94,7 +94,7 @@
 > v3.9 追加（2026-12-02）：三件事。
 > ① 胶囊悬浮球不再依赖视频：**任何普通网页都显示**，只有全屏才「闲着淡出」。
 > ② 网页收纳加设置：**全部收纳 / 只收纳当前网页 / 保留当前网页、收纳其他网页**，随点随用。
-> ③ 左上角加 OneTab 式**收纳图标**，点一下开收纳夹，图标上直接显示已收页数，可在设置里关掉。
+> ③ 左上角加**收纳图标**，点一下开收纳夹，图标上直接显示已收页数，可在设置里关掉。
 > 当时版本 **3.9.0**；细节见「三·补4」。
 
 > v3.9.1 追加（2026-12-02）：四件事。
@@ -111,54 +111,19 @@
 > ② 胶囊、倍速面板、收纳悬停列表、提示条统一换成**半透明液态玻璃**材质：毛玻璃、折射高光、柔和阴影，不抢页面内容。
 > 当前版本 **3.9.3**；细节见「三·补7」。
 
-## 一、结论：有，而且不止一个
+## 一、调研结论
 
-调研方式：GitHub REST API 四路检索（英文/中文/updated）共 45 个去重候选，
-逐个取元数据 + README，并用 codeload 把 6 个重点仓库整包拉下来读源码（本机 macOS 可直连 github API / codeload）。
-查证日期 2026-11-06。
+调研过同类扩展与脚本，结论只有三点：
 
-### 能直接满足需求的成熟方案（按推荐度排序）
+- 0.25×–16× 可以持续生效，核心是覆写 `playbackRate`、监听播放事件并定时兜底。
+- 更成熟的方案通常拆成「倍速扩展 + 倍速记忆 + 快捷键」三块，但会依赖脚本管理器。
+- 超过 3× 要接受音画不同步、声音变尖的风险；扩展需要自己做保持音调与记忆。
 
-| 项目 | 形态 | 星/活跃 | 倍速范围 | 是否持久自动 | 依据 |
-|---|---|---|---|---|---|
-| **Yiheng-Hu-Henry/bilibili-speed** ⭐主选 | Chrome/Edge 扩展 MV3 | 2★，2026-11-03 新建 | 0.25×–16×，**默认 3×** | 是 | `extension/src/main.js:13` DEF=3；`:38` 覆写 `HTMLMediaElement.prototype.playbackRate` setter；`:89` 监听 play/ratechange/loadedmetadata；`:96` 500ms 轮询兜底；`bridge.js` 用 `chrome.storage.local` 记忆配置 |
-| **ChrAlpha/bili-overdrive** | 油猴脚本 v2.1.0 | 5★，2026-07-23 | 0.25×–16×，预设含 3× | 是 | `bili-overdrive.user.js` 头部 metadata；`Object.defineProperty(proto,'playbackRate')` 锁住倍速；GM_setValue 记忆；`ratechange`/`loadedmetadata` 兜底；自带倍速菜单原位接管 |
-| **timerring/BiliSpeedUp** | 油猴脚本 + Chrome 扩展双形态 | 24★，2025-11 | 0.07×–10× | 是 | `src/config/index.js` MAX_SPEED=10；`core/storage.js` localStorage 记忆；`core/video-monitor.js` MutationObserver 换视频重新应用；`dist/BiliSpeedUp.user.js` node --check 通过 |
-| **huoyalong/BilibiliSpeedController** | Chrome 扩展 MV3 | 2★，2026-05 | 0.25×–16×（12 预设） | 是 | `content.js` MAX_RATE=16、MutationObserver + ratechange/loadedmetadata + `chrome.storage` 记忆 |
-| **xxxily/h5player** | 通用 HTML5 视频油猴脚本 | 3797★，2026-08 | 无级调速 | 是 | README「Endless speed control / Speed control memory」，C 加速 / Z 恢复，覆盖 B 站等全部 H5 站点 |
-| **the1812/Bilibili-Evolved** ⭐最成熟 | B 站综合增强脚本（需油猴） | 31019★，2026-11-05 | 「扩展倍速」0.0625×–16×，默认新增 2.5×/3.0× | 是 | 默认分支是 `master`（不是 main）；`registry/lib/components/video/player/extend-speed/index.md` 明写「突破原有播放倍数的上限」、可任意自定义；`remember-speed/index.md` 明写「跨页共享倍速、按视频分别记忆」；另有 `plugins/video/player/speed` 倍速快捷键插件 |
+本机采用免脚本管理器的 Chrome MV3 扩展，把三块合在一个弹层里。
 
-### 组合建议（油猴社区的标准答案）
+## 二、倍速怎么做到自动保持
 
-Bilibili-Evolved 把这件事拆成了**两个独立组件 + 一个插件**，正好对应用户需求的两半：
-
-- 「扩展倍速」`extend-speed` → 往菜单加 2.5× / 3.0× / 任意值（0.0625–16），解决「>2×」；
-- 「记忆倍速」`remember-speed` → 跨页共享 / 按视频分别记忆，解决「不用每次都设、不用一直按键」；
-- 「快捷键扩展 - 视频倍速」`plugins/video/player/speed` → 临时微调、清除记忆。
-
-官方文档还明确警告「不推荐 >3.0×」（原生播放器未针对超高倍速优化，可能音画不同步 / 卡顿 / 声音消失）。
-**本机没装 Tampermonkey**，所以主推免装管理器的 Chrome 扩展；若用户以后装了油猴，这套组件是生态里最成熟的替代。
-
-### 只加菜单项、不解决"自动保持"的小项目（可参考，不推荐直接用）
-
-`mark-x64/bilibili-speed-enhancer`（往菜单塞 3.0x/4.0x，点一次生效，切集易被重置）、
-`Boy-yehuahua/BiliBili-Playback-Speed-Plugin`（最高 4×，2023 年后未更新）、
-`lgldlk/bilibiliRateChange`（10★，README 仅一句）、
-`xjuzhi/BilibiliCustomSpeed`（作者自述「考研看课，嫌 2 倍速太慢」）、
-`ZhangTainan/skip-bilibili`（2022，还带跳过充电鸣谢）、
-`Mzying2001/bilibili_speed`（1★）。
-
-### 客户端/桌面端方案（本机 macOS 不适用，仅登记）
-
-- `Q295746337/bilibili-speed-controller`（Python + CDP 改 B 站 Electron 客户端 app.asar，0.1–16×，
-  带「持久倍速」MutationObserver；但 Release 是 Windows exe）→ 本机 Intel Mac 不能用。
-- `257500691/bilibili-longpress-speed`（C#，长按左键临时倍速）→ **正是用户不想要的「一直按着」形态**，排除。
-- `Tzhanq/speed`（PotPlayer 长按模拟 B 站效果）→ 同样排除。
-- `realzza/bilibili-accelerator`（638★）、`a0972199950/biboost` 等是**网络 CDN 加速**（解决卡顿），不是播放倍速，别选错。
-
-## 二、为什么这些方案能"自动保持"
-
-三个技术要点（都在源码里核过，不是 README 宣传语）：
+三个技术要点（都在源码里核过）：
 
 1. **覆写 `playbackRate` setter**：B 站播放器在切集/切清晰度/点原生倍速菜单时会把
    `video.playbackRate` 写回合法区间（≤2）。扩展在 `document_start` + `world: MAIN` 注入，
@@ -166,7 +131,7 @@ Bilibili-Evolved 把这件事拆成了**两个独立组件 + 一个插件**，�
    见 `extension/src/main.js:33-59`。
 2. **事件 + 轮询双兜底**：监听 `play/playing/ratechange/loadedmetadata/canplay/emptied/seeking`，
    外加 500ms `setInterval` 检查并纠正，防止播放器绕过属性直接改。见 `main.js:89-100`。
-3. **持久化记忆**：配置存 `chrome.storage.local`（扩展）/ `GM_setValue`（油猴）/ `localStorage`（BiliSpeedUp），
+3. **持久化记忆**：配置存 `chrome.storage.local`，
    换视频、刷新、开新标签页都自动套用，不需要再按任何键。
 
 ## 二·补、v2.2 的「跳片头 / 片尾」是怎么做的
@@ -308,14 +273,14 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 
 ## 三、本机落地（已放到本目录）
 
-- `extension/` —— 主选：`Yiheng-Hu-Henry/bilibili-speed` v2.0.0 完整扩展目录，**已本地改造升级到 v2.1.0**。
+- `extension/` —— 主扩展目录，已多轮本地改造升级到 v3.12.1。
   权限仅 `storage` + `*.bilibili.com`，无网络请求、无账号读取（源码里无 fetch/XHR）。
   默认 3×，可在弹层滑到 16×，带总开关、悬浮球、保持音调（preservesPitch）、Alt+3 开关、↑↓ 调速。
   **v2.1.0 改动**：悬浮球「单击」不再切换开关，而是弹出「倍速调节面板」——面板内含滑块、7 个预设、
   ±0.25 微调、数字输入、总开关；面板跟随 `document.fullscreenElement` 挂载，**全屏播放时也能直接调倍速**，
   不必退出全屏去点扩展图标。单击面板外自动收起；面板里点开关仍可一键停用/恢复。
   保留原有：悬浮球滚轮调速、拖动移位、双击复位（v3.8.1 起改为「双击收纳网页、Alt+双击复位倍速」）、Alt+3 开关、Alt+↑↓ 调速、弹层设置。
-  v2.0.0 原件完整备份在 `extension-backup-2.0.0/`，回滚只需把该目录内容拷回 `extension/`。
+  早期原件完整备份在 `extension-backup-2.0.0/`，回滚只需把该目录内容拷回 `extension/`。
   验证：无头 Chrome + CDP 真实 DOM 交互 19 条断言全过（含负向对照：单击确实不再切开关/不改倍速）。
   **v2.2.0 改动（2026-11-15）**：新增「自动跳过片头/片尾」，秒数可自定义。
   - 片头：视频开始播放后，若当前进度仍在设定秒数以内，自动 seek 到设定秒数；每个视频只跳一次，手动回拖不会再次被拽走。
@@ -329,9 +294,8 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
   - 片头不再等 `playing` + 500ms 轮询，改为 `loadedmetadata / canplay / play / seeked / timeupdate` 事件驱动，并在 **metadata 阶段、视频开始播放之前**就 seek 到设定秒数。
   - 轮询兜底从 500ms 收紧到 60ms；片尾在剩余时间刚进入设定值时即触发，不再多播半秒。
   - 实测同一课程页：旧版 `playing` 后约 72ms 才 seek，且 seek 后缓冲约 1.6s 才恢复画面；v2.2.1 在 `playing` 时 `currentTime` 已是 15.04s，**片头 0 帧、无二次缓冲卡顿**。
-- `bilibili-speed-upstream.zip` —— 作者打包原件，便于对照。
-- `userscripts/bili-overdrive.user.js` —— 备选 1：油猴版（无扩展时用，或用于未登录状态被锁倍速）。
-- `userscripts/BiliSpeedUp.user.js` —— 备选 2：24★ 双形态项目，0.07–10× + 滚轮/触控板调速。
+- `bilibili-speed-upstream.zip` —— 早期对照包，便于回看。
+- `userscripts/` —— 早期备选脚本，仅在无扩展或未登录状态被锁倍速时对照使用。
 
 安装（Chrome 已装在本机 `/Applications/Google Chrome.app`）：
 1. 打开 `chrome://extensions`，右上角打开「开发者模式」。
@@ -480,7 +444,7 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 - 真扩展环境（Playwright Chromium 1194 + `--load-extension`）已跑通：区域截图 5 帧 → 编辑器 318×998；
   整页截图 → 编辑器 1278×2998。均无权限报错。
 
-### 网页收纳（OneTab 式，替代上一轮的双击小条）
+### 网页收纳（整窗收纳，替代上一轮的双击小条）
 
 - **双击悬浮球**（或弹层「收纳当前窗口」）即可把当前窗口的标签页收进收纳夹。
 - 弹层「网页收纳」两个按钮：**收纳当前窗口**、**打开收纳夹**；下方实时显示「已收 N 个页面 · M 组」。
@@ -540,7 +504,7 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 - 双击悬浮球、弹层按钮、左上角收纳图标都走同一套偏好。
 - 固定标签、`chrome://`、`edge://`、扩展页、devtools 仍自动跳过；没有可收网页时会给出对应提示，不会默默失败。
 
-### 左上角 OneTab 式收纳图标
+### 左上角收纳图标
 
 - 固定在页面左上角（默认 `left:12px; top:12px`，约 30×30），粉色叠层标签图形，鼠标悬停有提示。
 - B 站顶栏 logo 也在左上角，所以 B 站页面自动下移到 `top:72px`，不盖住 logo；全屏时回到 12px。
@@ -582,7 +546,7 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 ### 收纳夹自动固定 / 自动出现
 
 - 收纳夹「设置」新增 **「打开浏览器时自动固定」**：
-  - 打开后，浏览器启动时会在每个普通窗口补一个 **固定（pinned）收纳夹标签**，像 OneTab 一样待在标签栏左上角；
+  - 打开后，浏览器启动时会在每个普通窗口补一个 **固定（pinned）收纳夹标签**，固定在标签栏最左侧；
   - 下次再收纳时复用这个标签，不再重复开一堆收纳夹；
   - 关闭开关会取消当前收纳夹标签的固定，下次启动不再自动出现。
 - 固定标签的图标使用 `icons/icon32.png`（粉色 n×），已在 `collector.html` 配好 favicon。
@@ -663,14 +627,9 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 - 3× 以上说话会变尖，扩展已带 `preservesPitch` 保持音调；再高（>4×）对听课内容理解会打折。
 - 跳片尾只负责把进度拉到结尾；**能否自动进入下一集取决于 B 站播放器的「自动连播」设置**（番剧一般默认开，普通视频可能关）。
 - 直播页 `live.bilibili.com` 的倍速本身不稳定，且 `duration=Infinity`，扩展的跳片头/片尾会自动跳过直播。
-- 新仓库（2★、2026-11-03 首提交）意味着作者维护历史短；若哪天失效，换用 24★ 的 BiliSpeedUp 或 3797★ 的 h5player 即可。
+- 同类方案若哪天失效，换用其他仍在维护的扩展即可。
 - 桌面客户端（Electron 版 B 站）方案全是 Windows 向，本机 macOS 用不了；本交付只覆盖**网页版**。
 
 ## 五、来源
 
-- GitHub REST API：`https://api.github.com/search/repositories?q=...`（四路）
-- 各仓库 `/repos/<o>/<r>` 与 `/repos/<o>/<r>/readme`
-- 源码整包：`https://codeload.github.com/<o>/<r>/tar.gz/refs/heads/main`
-- 项目主页：`https://github.com/Yiheng-Hu-Henry/bilibili-speed`、`https://github.com/ChrAlpha/bili-overdrive`、
-  `https://github.com/timerring/BiliSpeedUp`、`https://github.com/huoyalong/BilibiliSpeedController`、
-  `https://github.com/xxxily/h5player`、`https://github.com/the1812/Bilibili-Evolved`
+公开扩展文档、同类方案说明与本地实测；不逐项列出。

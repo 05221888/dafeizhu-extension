@@ -309,8 +309,8 @@
     return { old, style };
   }
 
-  /* ---------- ★ 抑制重复的 sticky/fixed 元素（学 GoFullPage）----------
-     GoFullPage 的做法（js/page/index.js · updateFixed）：
+  /* ---------- ★ 抑制重复的 sticky/fixed 元素 ----------
+     成熟长截图工具的做法：
        · 固定/粘性元素 → position:absolute 并重算 left/top 保持视觉位置
        · 若仍会重复，则非首帧直接 visibility:hidden 隐藏
      解粘（absolute）会改变容器 scrollHeight、可能顶掉内容，风险大；
@@ -414,7 +414,7 @@
       return;
     }
 
-    // ★ 全屏长图：不框选，直接滚动整个 document（等价于 GoFullPage 的活）
+    // ★ 全屏长图：不框选，直接滚动整个 document
     if (msg.type === 'ASC_PROBE_FULL') {
       const de = document.documentElement, b = document.body;
       const innerWidth = window.innerWidth, innerHeight = window.innerHeight;
@@ -552,7 +552,7 @@
         collectPinned(chosen);
         saved.prepared = true;
       } else if (msg.top > 0) {
-        // 第 2 帧起隐藏它们，长图里只保留第一次出现 —— 这是 GoFullPage 的精髓
+        // 第 2 帧起隐藏它们，长图里只保留第一次出现 —— 这是长截图的关键
         hidePinnedAfterFirst();
       }
       chosen.scrollTop = msg.top;

@@ -26,6 +26,7 @@
 | `node tests/badge-any-page-regress.mjs` | 无视频普通页也显示悬浮球；不再有左上角图标；静止 2 秒淡出、鼠标唤醒；面板可开；屏幕外坐标夹回视口 | 8/8 |
 | `node tests/collector-modes-regress.mjs` | 收纳设置三种模式保存、自动固定开关与 pinned 标签、弹层文案同步、只收当前/保留当前的后台行为 | 10/10 |
 | `node tests/badge-idle-hide-regress.mjs` | 悬浮球闲置淡出：静止 2 秒隐藏、鼠标唤醒、面板/拖动期间不隐藏、旧配置不影响 | 12/12 |
+| `node tests/frame-rate-regress.mjs` | v3.13.0 iframe 省内存：桥接/完整 main 只在顶层、子 frame 轻量倍速按需激活、广告只在 B 站、配置 postMessage 下发 | 12/12 |
 | `node tests/copy-clean-regress.mjs` | 对外文案不出现其他项目名/对比话术；自动固定文案为「固定在标签栏最左侧」 | 5/5 |
 | `node tests/popup-tone-regress.mjs` | 工具栏弹层取色：红色页面 tint、白色页面中性、弹层实际应用、无 backdrop 模糊 | 7/7 |
 | `node tests/popup-fold-regress.mjs` | 设置页「开关收纳」：默认收起、已开计数、默认展开偏好持久化 | 13/13 |

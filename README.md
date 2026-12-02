@@ -4,7 +4,7 @@
 任意网页视频 **0.25×–16×**，B 站去广告，区域截图与整页长截图，整窗网页收纳；
 悬浮胶囊、液态玻璃面板、猪猪图标，全站在线。
 
-当前版本：**v3.12.1**
+当前版本：**v3.13.0**
 
 - GitHub：<https://github.com/05221888/dafeizhu-extension>
 - Gitee：<https://gitee.com/wushenghuang/dafeizhu-extension>
@@ -273,7 +273,7 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 
 ## 三、本机落地（已放到本目录）
 
-- `extension/` —— 主扩展目录，已多轮本地改造升级到 v3.12.1。
+- `extension/` —— 主扩展目录，已多轮本地改造升级到 v3.13.0。
   权限仅 `storage` + `*.bilibili.com`，无网络请求、无账号读取（源码里无 fetch/XHR）。
   默认 3×，可在弹层滑到 16×，带总开关、悬浮球、保持音调（preservesPitch）、Alt+3 开关、↑↓ 调速。
   **v2.1.0 改动**：悬浮球「单击」不再切换开关，而是弹出「倍速调节面板」——面板内含滑块、7 个预设、
@@ -616,6 +616,39 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 - 其余回归保持全绿：`badge-collect` 7/7、`collector-modes` 10/10、`collector` 10/10、`popup-fold` 13/13、
   `panel-idle-collapse` 16/16、`adblock` 23/23、`all-sites-switch` 9/9、`pause-fade` 15/15、
   `pause-lock` 8/8、`multi-video` 4/4、`shot-content` 11/11、`shot-e2e` 10/10。
+
+## 三·补8、v3.13.0 省内存：iframe 不再各养一份桥接（2026-12-03）
+
+### 先说结论
+
+- **删掉弹层里的液态玻璃 canvas，省的是「弹层打开时」的 0.4–0.9MB**，弹层一关就回收，待机内存几乎不变。
+- 真正占内存的是**每个 iframe 都注入一份隔离世界桥接**：空广告 frame 也要付一份独立 JS 上下文。
+- v3.13.0 把桥接和完整 `main.js` 收回到顶层；子 frame 只留一份**主世界、按需激活**的轻量倍速。
+  在 30 个空 iframe 的合成页面上，页面 JS 堆从约 **23.0MB 降到约 13.8MB**，事件监听从 **1802 降到 154**；
+  同页无扩展基线约 12.9MB，已经接近「完全不注入 iframe」的上限。
+
+### 怎么做的
+
+1. `bridge.js`（隔离世界）只在顶层运行；配置通过 `postMessage` 发给直接子 frame，子 frame 再逐层往下转发。
+2. `main.js`（完整悬浮球/面板/片头片尾/暂停锁）只在顶层运行。
+3. 子 frame 只加载 `frame-rate.js`（MAIN world）：只做 `playbackRate` 按住、保持音调、500ms 兜底。
+   - 空 iframe **不启动**：先只看有没有 `<video>`；没有就只留 `play` / `loadedmetadata` 两个捕获监听和几次延时检查，不建定时器、不请求配置。
+   - 真出现视频（含后插入、后播放）才激活，再向顶层要配置。
+4. `adblock.js` 的匹配范围收到 `*://*.bilibili.com/*`，非 B 站页面不再解析这 16KB。
+5. `shot/content.js` 仍然只在顶层。
+
+### 代价（如实说）
+
+- iframe 里的「暂停锁 / 耳机恢复拦截」不再生效；顶层 B 站播放器和普通网页不受影响。
+- iframe 里的片头/片尾跳过本来就已经关闭，这次没有变化。
+- 跨域 iframe 已验证能收到配置并加速；嵌套 iframe 也能逐层转发。
+
+### 验证
+
+- `node tests/frame-rate-regress.mjs` → **12/12**
+- `node tests/copy-clean-regress.mjs` → **5/5**
+- 真扩展 + Playwright Chromium 1194：顶层悬浮球正常、直接/嵌套/跨域 iframe 视频均为 3×、改配置后 iframe 跟着变 2×。
+- 其余回归见 `tests/README.md`；Playwright 1223 相关的旧测试在本机缺浏览器，属于环境问题，不是本次改动。
 
 ## 四、已知风险 / 未验证项（如实说明）
 

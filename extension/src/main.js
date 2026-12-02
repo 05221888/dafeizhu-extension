@@ -14,7 +14,7 @@
   if (window.__bili3xMain) return;
   window.__bili3xMain = true;
 
-  var VERSION = '3.12.1';
+  var VERSION = '3.13.0';
   var MIN = 0.25;
   var MAX = 16;
   var DEF = 3;
@@ -870,6 +870,7 @@
   /* ---------------- 3. 状态输出 ---------------- */
 
   function push() {
+    if (!IS_TOP) return;
     var s = JSON.stringify(config);
     try { document.dispatchEvent(new CustomEvent('bili3x:out', { detail: s })); } catch (e) { /* 忽略 */ }
   }
@@ -2158,8 +2159,17 @@
     } catch (e) { /* 忽略 */ }
   });
 
+  /* 子 frame 的 frame-rate.js 会来要配置：只回当前值，不往页面里塞别的东西 */
+  window.addEventListener('message', function (ev) {
+    var d = ev.data;
+    if (!d || d.type !== 'BILI3X_CONFIG_REQ') return;
+    try { ev.source.postMessage({ type: 'BILI3X_CONFIG', detail: JSON.stringify(config) }, '*'); } catch (e) { /* 忽略 */ }
+  });
+
   /* 首帧 bridge 的收纳信息可能比 main 的监听更早，主动要一次 */
-  try { document.dispatchEvent(new CustomEvent('bili3x:collectrefresh')); } catch (e) { /* 忽略 */ }
+  if (IS_TOP) {
+    try { document.dispatchEvent(new CustomEvent('bili3x:collectrefresh')); } catch (e) { /* 忽略 */ }
+  }
 
   try {
     var raw = document.documentElement.getAttribute(ATTR);

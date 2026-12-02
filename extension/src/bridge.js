@@ -49,11 +49,22 @@
     return out;
   }
 
+  function fanout(s) {
+    /* iframe 不再各带一份隔离世界桥接：顶层把配置 postMessage 给直接子 frame，
+       子 frame 里的 frame-rate.js 再往下转发。跨域也允许。 */
+    try {
+      for (var i = 0; i < window.frames.length; i++) {
+        try { window.frames[i].postMessage({ type: 'BILI3X_CONFIG', detail: s }, '*'); } catch (e) { /* 忽略 */ }
+      }
+    } catch (e) { /* 忽略 */ }
+  }
+
   function deliver(cfg) {
     var s = JSON.stringify(cfg);
     last = s;
     try { document.documentElement.setAttribute('data-bili3x', s); } catch (e) { /* 忽略 */ }
     try { document.dispatchEvent(new CustomEvent('bili3x:in', { detail: s })); } catch (e) { /* 忽略 */ }
+    fanout(s);
   }
 
   /* 收纳夹计数 / 设置 → 页面左上角图标 */
@@ -204,7 +215,7 @@
     } catch (e) { /* 忽略 */ }
   }
 
-  var VER = '3.12.1';
+  var VER = '3.13.0';
 
   /* 版本自证：扩展加载时把自己的版本写进 storage。
      页面跑的是哪一版、什么时候加载的，都能从 storage 里读出来，
@@ -367,6 +378,14 @@
     } catch (e) {
       done({ ok: false, error: String((e && e.message) || e) });
     }
+  });
+
+  /* 子 frame 晚于顶层加载时，向父级要一次配置 */
+  window.addEventListener('message', function (ev) {
+    var d = ev.data;
+    if (!d || d.type !== 'BILI3X_CONFIG_REQ') return;
+    var s = last || JSON.stringify(DEFAULTS);
+    try { ev.source.postMessage({ type: 'BILI3X_CONFIG', detail: s }, '*'); } catch (e) { /* 忽略 */ }
   });
 
   stampVersion();

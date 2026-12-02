@@ -8,7 +8,7 @@
 
 const q = new URLSearchParams(location.search);
 const TAB_ID = Number(q.get('tabId'));
-const MODE = q.get('mode') === 'full' ? 'full' : 'region';
+const MODE = q.get('mode') === 'full' ? 'full' : (q.get('mode') === 'rect' ? 'rect' : 'region');
 const OVERLAP = q.has('overlap') ? Number(q.get('overlap')) : 16;
 const DELAY = q.has('delay') ? Number(q.get('delay')) : 120;
 const FORMAT = q.get('format') === 'jpeg' ? 'jpeg' : 'png';
@@ -20,6 +20,12 @@ const FRAME_SETTLE = q.has('settle') ? Number(q.get('settle')) : 90;
 // 截取范围（仅全屏模式）：from = 起始滚动位置，to = 结束滚动位置；空 = 整页
 const FROM = q.has('from') && q.get('from') !== '' ? Number(q.get('from')) : null;
 const TO   = q.has('to')   && q.get('to')   !== '' ? Number(q.get('to'))   : null;
+// 拖动框选（rect 模式）：left,top,width,height（viewport CSS 像素）
+const RECT = (() => {
+  const raw = (q.get('rect') || '').split(',').map(Number);
+  if (raw.length !== 4 || raw.some(n => !Number.isFinite(n))) return null;
+  return { left: raw[0], top: raw[1], width: raw[2], height: raw[3] };
+})();
 
 const $t = document.getElementById('t');
 const $barI = document.querySelector('#bar > i');
@@ -92,6 +98,40 @@ async function captureOnce(windowId) {
     } catch (_) {
       try { await chrome.scripting.executeScript({ target: { tabId: TAB_ID }, files: ['shot/content.js'] }); }
       catch (e) { throw new Error('无法注入到目标页面（' + (e && e.message || e) + '）'); }
+    }
+
+    // ★ 拖动框选：没有可滚动小窗口时的兜底。只截当前视口里框出的那一块，
+    //   不再滚动、不拼接；框选矩形就是最终截图范围。
+    if (MODE === 'rect') {
+      if (!RECT || RECT.width < 1 || RECT.height < 1) throw new Error('没有拿到框选范围');
+      const pos = await chrome.tabs.sendMessage(TAB_ID, { type: 'ASC_POS_FULL' });
+      if (!pos || !pos.ok) throw new Error('页面没响应视口尺寸');
+      document.body.className = 'busy';
+      $t.textContent = '正在截取框选区域…';
+      setProg(0, 1, '准备截取…');
+      await focusTargetWindow(windowId);
+      await sleep(Math.max(80, FRAME_SETTLE));
+      const dataUrl = await captureOnce(windowId);
+      await restoreCaptureWindow();
+
+      const img = await loadImg(dataUrl);
+      const scale = img.naturalWidth / (pos.innerWidth || pos.clientWidth || img.naturalWidth);
+      const sx = Math.max(0, Math.round(RECT.left * scale));
+      const sy = Math.max(0, Math.round(RECT.top * scale));
+      const sw = Math.min(img.naturalWidth - sx, Math.round(RECT.width * scale));
+      const sh = Math.min(img.naturalHeight - sy, Math.round(RECT.height * scale));
+      if (sw <= 0 || sh <= 0) throw new Error('框选区域超出当前视口');
+
+      const canvas = document.createElement('canvas');
+      canvas.width = sw; canvas.height = sh;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      setProg(1, 1, '正在导出…');
+      const mime = FORMAT === 'jpeg' ? 'image/jpeg' : 'image/png';
+      const blob = await new Promise(res => canvas.toBlob(res, mime, FORMAT === 'jpeg' ? 0.92 : undefined));
+      if (!blob) throw new Error('生成图片失败');
+      await finishShot(blob, sw, sh, shotFilename('区域截图'), mime);
+      return;
     }
 
     const scrollType = MODE === 'full' ? 'ASC_SCROLL_FULL' : 'ASC_SCROLL';
@@ -202,58 +242,63 @@ async function captureOnce(windowId) {
       res, mime, FORMAT === 'jpeg' ? 0.92 : undefined));
     if (!blob) throw new Error('生成图片失败（canvas 过大？）');
 
-    const prefix = MODE === 'full' ? '全屏长图' : '区域截图';
-    const d = new Date(), p = n => String(n).padStart(2, '0');
-    const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-    const filename = `${prefix}-${stamp}.${FORMAT === 'jpeg' ? 'jpg' : 'png'}`;
-
-    // ★ 先把图存进 IndexedDB（扩展页同源），编辑器据此打开；
-    //   不开编辑器时退回老行为：直接下载。
-    let key = null;
-    try {
-      await ascSweep();
-      key = await ascPut(blob, { filename, w: W, h: H, mode: MODE });
-    } catch (_) { key = null; }
-
-    if (OPEN_EDITOR && key) {
-      // 交接给编辑器：本窗口 380×200 太小，交给 SW 开一个够大的窗口
-      document.body.className = 'ok';
-      $t.textContent = '已生成';
-      $barI.style.width = '100%';
-      $s.textContent = `${W}×${H} · ${(blob.size / 1024 / 1024).toFixed(2)} MB · 正在打开编辑器…`;
-      try {
-        await chrome.runtime.sendMessage({
-          type: 'ASC_EDIT', key,
-          options: { format: FORMAT, saveAs: SAVE_AS, copy: COPY_CLIP },
-        });
-        setTimeout(() => window.close(), 260);
-        return;
-      } catch (e) {
-        // SW 不可用就退回直接下载，别让用户白等
-        console.warn('打开编辑器失败，改为直接下载', e);
-      }
-    }
-
-    const url = URL.createObjectURL(blob);
-    await chrome.downloads.download({ url, filename, saveAs: SAVE_AS, conflictAction: 'uniquify' });
-    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 60000);
-
-    // 不走编辑器时也支持自动复制（窗口有焦点才成功，失败静默忽略）
-    if (COPY_CLIP) {
-      try {
-        await navigator.clipboard.write([new ClipboardItem({ [mime]: blob })]);
-      } catch (_) {}
-    }
-
-    document.body.className = 'ok';
-    $t.textContent = '已保存';
-    $barI.style.width = '100%';
-    $s.textContent = `${W}×${H} · ${(blob.size / 1024 / 1024).toFixed(2)} MB · ${filename}`;
-    setTimeout(() => window.close(), 1600);
+    await finishShot(blob, W, H, shotFilename(MODE === 'full' ? '全屏长图' : '区域截图'), mime);
   } catch (err) {
     fail(String(err && err.message || err));
   }
 })();
+
+function shotFilename(prefix) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  return `${prefix}-${stamp}.${FORMAT === 'jpeg' ? 'jpg' : 'png'}`;
+}
+
+async function finishShot(blob, W, H, filename, mime) {
+  // 先把图存进 IndexedDB（扩展页同源），编辑器据此打开；
+  // 不开编辑器时退回老行为：直接下载。
+  let key = null;
+  try {
+    await ascSweep();
+    key = await ascPut(blob, { filename, w: W, h: H, mode: MODE });
+  } catch (_) { key = null; }
+
+  if (OPEN_EDITOR && key) {
+    // 交接给编辑器：本窗口 380×200 太小，交给 SW 开一个够大的窗口
+    document.body.className = 'ok';
+    $t.textContent = '已生成';
+    $barI.style.width = '100%';
+    $s.textContent = `${W}×${H} · ${(blob.size / 1024 / 1024).toFixed(2)} MB · 正在打开编辑器…`;
+    try {
+      await chrome.runtime.sendMessage({
+        type: 'ASC_EDIT', key,
+        options: { format: FORMAT, saveAs: SAVE_AS, copy: COPY_CLIP },
+      });
+      setTimeout(() => window.close(), 260);
+      return;
+    } catch (e) {
+      // SW 不可用就退回直接下载，别让用户白等
+      console.warn('打开编辑器失败，改为直接下载', e);
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  await chrome.downloads.download({ url, filename, saveAs: SAVE_AS, conflictAction: 'uniquify' });
+  setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 60000);
+
+  // 不走编辑器时也支持自动复制（窗口有焦点才成功，失败静默忽略）
+  if (COPY_CLIP) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ [mime]: blob })]);
+    } catch (_) {}
+  }
+
+  document.body.className = 'ok';
+  $t.textContent = '已保存';
+  $barI.style.width = '100%';
+  $s.textContent = `${W}×${H} · ${(blob.size / 1024 / 1024).toFixed(2)} MB · ${filename}`;
+  setTimeout(() => window.close(), 1600);
+}
 
 function loadImg(src) {
   return new Promise((res, rej) => {

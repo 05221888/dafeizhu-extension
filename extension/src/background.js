@@ -17,9 +17,10 @@ const SHOT_DEFAULTS = {
 
 function openCapture(tabId, mode, opts) {
   const o = opts || {};
+  const outMode = mode === 'full' ? 'full' : (mode === 'rect' ? 'rect' : 'region');
   const qs = new URLSearchParams({
     tabId: String(tabId),
-    mode: mode === 'full' ? 'full' : 'region',
+    mode: outMode,
     overlap: String(Number.isFinite(o.overlap) ? o.overlap : 16),
     delay: String(Number.isFinite(o.delay) ? o.delay : 120),
     format: o.format === 'jpeg' ? 'jpeg' : 'png',
@@ -29,6 +30,10 @@ function openCapture(tabId, mode, opts) {
   });
   if (Number.isFinite(o.from)) qs.set('from', String(o.from));
   if (Number.isFinite(o.to)) qs.set('to', String(o.to));
+  if (outMode === 'rect' && o.rect) {
+    const r = o.rect;
+    qs.set('rect', [r.left, r.top, r.width, r.height].map(n => Math.round(Number(n) || 0)).join(','));
+  }
   return chrome.windows.create({
     url: chrome.runtime.getURL('shot/capture.html?' + qs.toString()),
     type: 'popup', width: 420, height: 320, left: 40, top: 40, focused: false,
@@ -334,7 +339,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  /* 区域截图：用户框选完了 → 开采集窗 */
+  /* 区域截图：用户点选小窗口 / 拖动框选完了 → 开采集窗 */
   if (msg.type === 'ASC_PICKED') {
     const tabId = sender.tab && sender.tab.id;
     S.picked = { ...msg.info, tabId, mode: 'region' };
@@ -342,7 +347,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.auto !== false && tabId) {
       chrome.storage.session.get('ascOptions').then(st => {
         const merged = { ...(st.ascOptions || {}), ...(msg.options || {}) };
-        return openCapture(tabId, 'region', merged);
+        const mode = msg.info && msg.info.kind === 'rect' ? 'rect' : 'region';
+        if (mode === 'rect') merged.rect = msg.info.rect;
+        return openCapture(tabId, mode, merged);
       }).catch(e => {
         chrome.storage.session.set({ ascLastResult: { ok: false, error: String((e && e.message) || e), ts: Date.now() } }).catch(() => {});
       });
@@ -370,7 +377,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     chrome.storage.session.get('ascPicked').then(st => {
       const info = st.ascPicked;
       if (!info || !info.tabId) { sendResponse({ ok: false, error: '还没框选小窗口' }); return; }
-      openCapture(info.tabId, 'region', msg.options)
+      const mode = info.kind === 'rect' ? 'rect' : 'region';
+      const opts = { ...(msg.options || {}) };
+      if (mode === 'rect') opts.rect = info.rect;
+      openCapture(info.tabId, mode, opts)
         .then(() => sendResponse({ ok: true }))
         .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     });

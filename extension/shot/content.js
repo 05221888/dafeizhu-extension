@@ -12,6 +12,15 @@
   let pickerOn = false;
   let hoverElt = null, chosen = null;
   let pickRange = null;   // 框选时带过来的范围选择 {mode:'all'|'view'|'custom', from?, to?}
+  let dragStart = null;   // 鼠标按下起点（viewport 坐标）
+  let dragRect = null;    // 拖动中的框选矩形
+  let dragging = false;   // 是否已越过拖动阈值
+  let dragOldSelect = ''; // 拖动时临时禁用页面选中
+  const DRAG_MIN = 8;     // 小于这个距离仍按点击处理
+  const lastMouse = { x: 0, y: 0, has: false };
+  document.addEventListener('mousemove', e => {
+    lastMouse.x = e.clientX; lastMouse.y = e.clientY; lastMouse.has = true;
+  }, true);
   let saved = null;       // 区域采集前的页面状态
   let fullSaved = null;   // 全屏采集前的文档滚动状态
   let savedSpec = null;   // 目标元素的稳定定位信息（chosen 丢失时用于恢复）
@@ -119,21 +128,88 @@
 
   function stopPicker() {
     pickerOn = false;
+    dragStart = null; dragRect = null; dragging = false;
     document.removeEventListener('mousemove', onMove, true);
+    document.removeEventListener('mousedown', onDown, true);
+    document.removeEventListener('mouseup', onUp, true);
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('keydown', onKey, true);
     document.body.style.cursor = '';
+    document.body.style.userSelect = dragOldSelect || '';
+    dragOldSelect = '';
     removeOverlay();
+    // 提示条必须同步移除，避免被 captureVisibleTab 截进图里
+    const h = document.getElementById(HUD);
+    if (h) h.remove();
+  }
+
+  function rectFromPoints(a, b) {
+    const l = Math.max(0, Math.min(a.x, b.x));
+    const t = Math.max(0, Math.min(a.y, b.y));
+    const r = Math.min(window.innerWidth, Math.max(a.x, b.x));
+    const d = Math.min(window.innerHeight, Math.max(a.y, b.y));
+    return { left: l, top: t, width: Math.max(0, r - l), height: Math.max(0, d - t) };
+  }
+
+  function showDragRect(r) {
+    const { box, lab } = ensureOverlay();
+    box.style.display = 'block';
+    box.style.left = r.left + 'px'; box.style.top = r.top + 'px';
+    box.style.width = r.width + 'px'; box.style.height = r.height + 'px';
+    lab.style.display = 'block';
+    lab.style.left = Math.max(4, Math.min(r.left, window.innerWidth - 150)) + 'px';
+    lab.style.top = (r.top > 30 ? r.top - 26 : r.top + r.height + 6) + 'px';
+    lab.textContent = `${Math.round(r.width)} × ${Math.round(r.height)} · 松开截图`;
+  }
+
+  function onDown(e) {
+    if (!pickerOn || e.button !== 0) return;
+    dragStart = { x: e.clientX, y: e.clientY };
+    dragRect = null; dragging = false;
+    // 防止拖动时选中页面文字/触发页面默认拖拽
+    e.preventDefault();
+  }
+
+  function onUp(e) {
+    if (!pickerOn) return;
+    if (dragging && dragRect && dragRect.width >= DRAG_MIN && dragRect.height >= DRAG_MIN) {
+      e.preventDefault(); e.stopPropagation();
+      const rect = {
+        left: Math.round(dragRect.left), top: Math.round(dragRect.top),
+        width: Math.round(dragRect.width), height: Math.round(dragRect.height),
+      };
+      stopPicker();
+      chrome.runtime.sendMessage({
+        type: 'ASC_PICKED',
+        info: { rect, kind: 'rect', pageTitle: document.title, pageUrl: location.href },
+        auto: true, options: null,
+      });
+      return;
+    }
+    dragStart = null; dragging = false; dragRect = null;
   }
 
   function onMove(e) {
     if (!pickerOn) return;
+    // 按住并拖动 → 自定义矩形，不再要求鼠标下必须是可滚动小窗口
+    if (dragStart && (e.buttons & 1)) {
+      if (!dragging) {
+        if (Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) < DRAG_MIN) return;
+        dragging = true;
+        dragOldSelect = document.body.style.userSelect || '';
+        document.body.style.userSelect = 'none';
+      }
+      dragRect = rectFromPoints(dragStart, { x: e.clientX, y: e.clientY });
+      showDragRect(dragRect);
+      return;
+    }
+    if (dragging) return;
     const t = document.elementFromPoint(e.clientX, e.clientY);
     if (!t || t.id === ID || t.id === LABEL) return;
     const info = findScrollable(t);
     hoverElt = info;
     if (info) { showHover(info); document.body.style.cursor = 'crosshair'; }
-    else { hideOverlay(); document.body.style.cursor = 'not-allowed'; }
+    else { hideOverlay(); document.body.style.cursor = 'crosshair'; }
   }
 
   function describe(info) {
@@ -202,11 +278,19 @@
   function startPicker() {
     if (pickerOn) return;
     pickerOn = true; hoverElt = null; chosen = null;
+    dragStart = null; dragRect = null; dragging = false;
     ensureOverlay();
     document.body.style.cursor = 'crosshair';
     document.addEventListener('mousemove', onMove, true);
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('mouseup', onUp, true);
     document.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKey, true);
+    showHUD('点可滚动小窗口可长截图；没有小窗口时，按住鼠标拖动框选');
+    // 鼠标可能已经停在页面上没再动；启动后主动探测一次，避免要晃一下才高亮
+    requestAnimationFrame(() => {
+      if (pickerOn && lastMouse.has) onMove({ clientX: lastMouse.x, clientY: lastMouse.y, buttons: 0 });
+    });
   }
 
   /* ---------- 采集期：滚动 + 抑制干扰 ---------- */
@@ -363,6 +447,7 @@
         scrollHeight, clientHeight,
         maxTop: Math.max(0, scrollHeight - clientHeight),
         innerWidth: window.innerWidth, innerHeight: window.innerHeight,
+        clientWidth: de.clientWidth || window.innerWidth,
       });
       return;
     }

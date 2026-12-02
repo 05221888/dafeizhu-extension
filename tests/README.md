@@ -18,6 +18,7 @@
 | `node tests/panel-idle-collapse-regress.mjs` | 面板 2 秒起虚化、3 秒消失；虚化途中动鼠标可还原；拖滑块不虚化 | 16/16 |
 | `node tests/shot-content-regress.mjs` | 并入后的截图内容脚本：框选高亮、点选回报、滚动与还原、位置查询 | 11/11 |
 | `node tests/shot-e2e-regress.mjs` | 真扩展端到端：区域截图→采集窗→编辑器（含导出 PNG）、整页截图→编辑器、无权限报错（需 Playwright Chromium） | 10/10 |
+| `node tests/shot-rect-drag-regress.mjs` | 无滚动区域时按住拖动框选：提示、实时尺寸、松手回报 rect、采集窗 rect 模式、编辑器尺寸 | 8/8 |
 | `node tests/badge-collect-regress.mjs` | 双击悬浮球收纳当前窗口：高 z-index 遮罩下仍置顶、打开收纳夹、收走普通标签、固定标签保留、扩展角标为空、无左上角图标 | 7/7 |
 | `node tests/badge-hover-list-regress.mjs` | 悬浮球悬停 1 秒出收纳长条列表、分组标题、点条目直接开网页、点完收起、打开收纳夹 | 8/8 |
 | `node tests/collector-regress.mjs` | OneTab 式网页收纳：分组、固定标签保留、恢复、单条/整组删除、清空、角标 | 10/10 |

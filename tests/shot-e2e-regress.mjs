@@ -57,15 +57,17 @@ const waitPage = async (frag, timeout = 40000) => {
 };
 
 async function openPanel() {
+  await p.mouse.move(20, 20);
+  await p.waitForTimeout(120);
   await p.click(".bili3x-badge");
-  await p.waitForTimeout(350);
+  await p.waitForSelector(".bili3x-shot-row", { state: "visible", timeout: 5000 }).catch(() => {});
 }
 
 /* ---- 区域截图 ---- */
 await openPanel();
 ck(await p.isVisible(".bili3x-shot-row"), "面板有截图入口");
 await p.click('[data-shot="region"]');
-await p.waitForTimeout(500);
+await p.waitForFunction(() => !!document.getElementById("__ASC_HUD__"), null, { timeout: 5000 }).catch(() => {});
 await p.mouse.move(150, 180);
 await p.waitForTimeout(250);
 ck(await p.evaluate(() => {

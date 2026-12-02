@@ -14,7 +14,7 @@
   if (window.__bili3xMain) return;
   window.__bili3xMain = true;
 
-  var VERSION = '3.9.9';
+  var VERSION = '3.10.0';
   var MIN = 0.25;
   var MAX = 16;
   var DEF = 3;
@@ -1457,7 +1457,7 @@
       '</div>',
       '<p class="bili3x-shot-tip">Alt+Shift+S 区域 · Alt+Shift+F 整页</p>',
       '</div>',
-      '<p class="bili3x-pnl-hint">v3.9.9 · <span class="bili3x-ad-note">已清 0 处广告</span> · 面板 2 秒虚化 / 3 秒收起</p>'
+      '<p class="bili3x-pnl-hint">v3.10.0 · <span class="bili3x-ad-note">已清 0 处广告</span> · 面板 2 秒虚化 / 3 秒收起</p>'
     ].join('');
 
     wirePanel();
@@ -1753,7 +1753,7 @@
     try {
       document.dispatchEvent(new CustomEvent('bili3x:shot', { detail: JSON.stringify({ mode: mode === 'full' ? 'full' : 'region' }) }));
     } catch (e) { /* 忽略 */ }
-    toast(mode === 'full' ? '正在准备整页长截图…' : '点一下要截的可滚动区域，Esc 取消');
+    toast(mode === 'full' ? '正在准备整页长截图…' : '点可滚动区域长截图；没有就按住拖动框选，Esc 取消');
   }
 
   /* 双击悬浮球收纳：后台把当前窗口收进收纳夹（失败时给提示） */

@@ -6,7 +6,7 @@
   var PREFS_KEY = 'bili3xCollectPrefs';
   var MODE_TEXT = { all: '全部收纳', current: '只收纳当前网页', others: '保留当前，收纳其他' };
   var groups = [];
-  var prefs = { mode: 'all', autoOpen: false };
+  var prefs = { mode: 'all', autoOpen: false, dedupe: true, removeOnOpen: false };
   var query = '';
   var el = {
     list: document.getElementById('list'),
@@ -19,6 +19,8 @@
     prefsEl: document.getElementById('prefs'),
     prefsClose: document.getElementById('prefsClose'),
     prefAuto: document.getElementById('prefAuto'),
+    prefDedupe: document.getElementById('prefDedupe'),
+    prefRemoveOpen: document.getElementById('prefRemoveOpen'),
     prefsRadios: Array.prototype.slice.call(document.querySelectorAll('input[name="collectMode"]')),
     toast: document.getElementById('toast')
   };
@@ -42,6 +44,8 @@
   function renderPrefs() {
     el.prefsRadios.forEach(function (r) { r.checked = r.value === prefs.mode; });
     if (el.prefAuto) el.prefAuto.checked = prefs.autoOpen === true;
+    if (el.prefDedupe) el.prefDedupe.checked = prefs.dedupe !== false;
+    if (el.prefRemoveOpen) el.prefRemoveOpen.checked = prefs.removeOnOpen === true;
     if (el.prefsBtn) el.prefsBtn.title = '收纳设置 · ' + (MODE_TEXT[prefs.mode] || MODE_TEXT.all);
   }
 
@@ -59,7 +63,9 @@
       var p = (r && r[PREFS_KEY]) || {};
       prefs = {
         mode: MODE_TEXT[p.mode] ? p.mode : 'all',
-        autoOpen: p.autoOpen === true
+        autoOpen: p.autoOpen === true,
+        dedupe: p.dedupe !== false,
+        removeOnOpen: p.removeOnOpen === true
       };
       renderPrefs();
       if (prefs.autoOpen) pinCurrentTab(true);
@@ -243,7 +249,11 @@
     open.type = 'button';
     open.textContent = '打开';
     open.addEventListener('click', function () {
-      chrome.tabs.create({ url: t.url, active: true });
+      send({ type: 'BILI3X_OPEN_URL', url: t.url, groupId: g.id, tabId: t.id })
+        .then(function (r) {
+          toast(r && r.removed ? '已打开，并从收纳夹移除' : '已打开网页');
+        })
+        .catch(function (e) { toast('打开失败：' + e.message); });
     });
 
     var del = document.createElement('button');
@@ -251,7 +261,7 @@
     del.type = 'button';
     del.title = '从收纳夹删除';
     del.setAttribute('aria-label', '从收纳夹删除');
-    del.textContent = '×';
+    del.textContent = '移除';
     del.addEventListener('click', function () { doDeleteTab(g, t); });
 
     acts.appendChild(open);
@@ -315,6 +325,18 @@
         toast(el.prefAuto.checked ? '已固定，下次打开浏览器会自动出现' : '已取消自动固定');
       });
     }
+    if (el.prefDedupe) {
+      el.prefDedupe.addEventListener('change', function () {
+        savePrefs({ dedupe: el.prefDedupe.checked });
+        toast(el.prefDedupe.checked ? '相同网页只留一个' : '允许收纳重复网页');
+      });
+    }
+    if (el.prefRemoveOpen) {
+      el.prefRemoveOpen.addEventListener('change', function () {
+        savePrefs({ removeOnOpen: el.prefRemoveOpen.checked });
+        toast(el.prefRemoveOpen.checked ? '打开网页后会自动移出收纳夹' : '打开网页后仍保留在收纳夹');
+      });
+    }
   }
 
   el.q.addEventListener('input', function () {
@@ -349,7 +371,9 @@
       var p = changes[PREFS_KEY].newValue || {};
       prefs = {
         mode: MODE_TEXT[p.mode] ? p.mode : 'all',
-        autoOpen: p.autoOpen === true
+        autoOpen: p.autoOpen === true,
+        dedupe: p.dedupe !== false,
+        removeOnOpen: p.removeOnOpen === true
       };
       renderPrefs();
     }

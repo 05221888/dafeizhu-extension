@@ -14,7 +14,7 @@
   if (window.__bili3xMain) return;
   window.__bili3xMain = true;
 
-  var VERSION = '3.10.0';
+  var VERSION = '3.11.0';
   var MIN = 0.25;
   var MAX = 16;
   var DEF = 3;
@@ -946,6 +946,7 @@
   var panel = null;
   var toastEl = null;
   var collectInfo = { count: 0, mode: 'all' };
+  var collectPrefs = { mode: 'all', autoOpen: false, dedupe: true, removeOnOpen: false };
   var collectGroups = [];
   var toastTimer = 0;
   var sliderDragging = false;
@@ -1114,11 +1115,36 @@
       '.bili3x-hl-site{font-size:9.5px;line-height:1.2;color:#8D7365}',
       '.bili3x-hl-title{font-size:11.5px;line-height:1.35;color:#3B2F29;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.bili3x-hl-empty{padding:24px 12px;text-align:center;color:#9B887B;font-size:11.5px}',
-      '.bili3x-hl-foot{flex:none;padding:8px 9px 9px;border-top:1px solid rgba(90,65,50,.08)}',
-      '.bili3x-hl-foot button{width:100%;height:30px;border:1px solid rgba(255,255,255,.6);border-radius:10px;',
+      '.bili3x-hl-row{display:flex;align-items:center;gap:4px;border-radius:10px}',
+      '.bili3x-hl-row:hover{background:rgba(150,120,105,.09)}',
+      '.bili3x-hl-item{flex:1;min-width:0;width:auto}',
+      '.bili3x-hl-row:hover .bili3x-hl-item{background:transparent;border-color:transparent;box-shadow:none}',
+      '.bili3x-hl-del{flex:none;height:24px;padding:0 5px;border:1px solid transparent;border-radius:7px;',
+      'background:transparent;color:#A08F83;font:600 9.5px/1 inherit;cursor:pointer;opacity:.78;transition:all .16s}',
+      '.bili3x-hl-del:hover{opacity:1;color:#C94F4F;border-color:rgba(201,79,79,.22);background:rgba(201,79,79,.08)}',
+      '.bili3x-hl-foot{flex:none;display:flex;gap:6px;padding:8px 9px 9px;border-top:1px solid rgba(90,65,50,.08)}',
+      '.bili3x-hl-foot button{flex:1;height:30px;border:1px solid rgba(255,255,255,.6);border-radius:10px;',
       'background:linear-gradient(145deg,rgba(255,255,255,.56),rgba(250,238,229,.58));color:#8D7365;',
       'font:600 11.5px/1 inherit;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.65);transition:background .16s}',
-      '.bili3x-hl-foot button:hover{background:linear-gradient(145deg,rgba(255,255,255,.76),rgba(243,229,219,.72))}'
+      '.bili3x-hl-foot button[data-act="settings"]{flex:.68}',
+      '.bili3x-hl-foot button:hover{background:linear-gradient(145deg,rgba(255,255,255,.76),rgba(243,229,219,.72))}',
+      '.bili3x-hl-settings{display:none;flex-direction:column;gap:8px;padding:9px 10px 10px;overflow:auto;flex:1;min-height:0}',
+      '.bili3x-hoverlist[data-view="settings"] .bili3x-hl-body,.bili3x-hoverlist[data-view="settings"] .bili3x-hl-foot{display:none}',
+      '.bili3x-hoverlist[data-view="settings"] .bili3x-hl-settings{display:flex}',
+      '.bili3x-hls-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}',
+      '.bili3x-hls-hd b{font-size:12px}',
+      '.bili3x-hls-hd button{height:24px;padding:0 9px;border:1px solid rgba(188,158,140,.48);border-radius:8px;',
+      'background:rgba(255,255,255,.5);color:#8D7365;font:600 10.5px/1 inherit;cursor:pointer}',
+      '.bili3x-hls-label{font-size:10px;color:#9B887B;margin:2px 0 -2px}',
+      '.bili3x-hls-seg{display:flex;gap:4px}',
+      '.bili3x-hls-seg button{flex:1;height:27px;padding:0 4px;border:1px solid rgba(255,255,255,.66);border-radius:8px;',
+      'background:rgba(255,255,255,.38);color:#7D6A5F;font:600 10.5px/1 inherit;cursor:pointer;transition:all .16s}',
+      '.bili3x-hls-seg button[data-on="1"]{border-color:rgba(160,125,105,.62);background:rgba(255,255,255,.82);color:#5E4B41;',
+      'box-shadow:0 1px 5px rgba(70,48,40,.08),inset 0 1px 0 rgba(255,255,255,.9)}',
+      '.bili3x-hls-toggle{display:flex;align-items:flex-start;gap:8px;padding:6px 2px;cursor:pointer;border-top:1px solid rgba(90,65,50,.06)}',
+      '.bili3x-hls-toggle input{margin:2px 0 0;accent-color:#9C7A66;flex:none}',
+      '.bili3x-hls-toggle b{display:block;font-size:11px;color:#4E3E35}',
+      '.bili3x-hls-toggle em{display:block;margin-top:1px;font-style:normal;font-size:9.5px;line-height:1.45;color:#9B887B}'
     ].join('');
 
     var style = document.createElement('style');
@@ -1139,6 +1165,7 @@
   var hoverTimer = 0;
   var hoverHideTimer = 0;
   var hoverShown = false;
+  var hoverGuardUntil = 0;
 
   function hostOf(url) {
     try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
@@ -1159,6 +1186,10 @@
 
   function scheduleHideHover() {
     clearTimeout(hoverHideTimer);
+    if (Date.now() < hoverGuardUntil) {
+      hoverHideTimer = setTimeout(hideHoverList, Math.max(50, hoverGuardUntil - Date.now()));
+      return;
+    }
     hoverHideTimer = setTimeout(hideHoverList, 180);
   }
 
@@ -1178,6 +1209,37 @@
     hoverList.style.top = Math.max(8, top) + 'px';
   }
 
+  function renderHoverSettings() {
+    if (!hoverList) return;
+    var seg = hoverList.querySelectorAll('[data-mode]');
+    Array.prototype.forEach.call(seg, function (b) {
+      b.setAttribute('data-on', b.getAttribute('data-mode') === collectPrefs.mode ? '1' : '0');
+    });
+    var dedupe = hoverList.querySelector('[data-pref="dedupe"]');
+    if (dedupe) dedupe.checked = collectPrefs.dedupe !== false;
+    var removeOpen = hoverList.querySelector('[data-pref="removeOnOpen"]');
+    if (removeOpen) removeOpen.checked = collectPrefs.removeOnOpen === true;
+    var auto = hoverList.querySelector('[data-pref="autoOpen"]');
+    if (auto) auto.checked = collectPrefs.autoOpen === true;
+  }
+
+  function saveCollectPrefs(patch) {
+    collectPrefs = Object.assign({}, collectPrefs, patch);
+    if (patch && patch.mode) collectInfo.mode = patch.mode;
+    renderHoverSettings();
+    try {
+      document.dispatchEvent(new CustomEvent('bili3x:collectprefs', { detail: JSON.stringify(patch || {}) }));
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function deleteHoverTab(groupId, tabId) {
+    try {
+      document.dispatchEvent(new CustomEvent('bili3x:collectdelete', {
+        detail: JSON.stringify({ groupId: groupId, tabId: tabId })
+      }));
+    } catch (e) { /* 忽略 */ }
+  }
+
   function renderHoverList() {
     if (!hoverList) return;
     var body = hoverList.querySelector('.bili3x-hl-body');
@@ -1195,10 +1257,17 @@
       tabs.forEach(function (t) {
         var url = (t && t.url) || '';
         if (!/^https?:\/\//i.test(url)) return;
+        var row = document.createElement('div');
+        row.className = 'bili3x-hl-row';
+
         var item = document.createElement('button');
         item.type = 'button';
         item.className = 'bili3x-hl-item';
         item.setAttribute('data-url', url);
+        if (g.id && t.id) {
+          item.setAttribute('data-gid', g.id);
+          item.setAttribute('data-tid', t.id);
+        }
         var site = document.createElement('span');
         site.className = 'bili3x-hl-site';
         site.textContent = hostOf(url) || '网页';
@@ -1207,7 +1276,21 @@
         title.textContent = (t && t.title) || url;
         item.appendChild(site);
         item.appendChild(title);
-        body.appendChild(item);
+
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'bili3x-hl-del';
+        del.title = '从收纳夹移除';
+        del.setAttribute('aria-label', '从收纳夹移除');
+        del.textContent = '移除';
+        if (g.id && t.id) {
+          del.setAttribute('data-del-gid', g.id);
+          del.setAttribute('data-del-tid', t.id);
+        }
+
+        row.appendChild(item);
+        row.appendChild(del);
+        body.appendChild(row);
         total++;
       });
     });
@@ -1225,7 +1308,9 @@
     if (!badge || badgeDragging || badge.style.display === 'none') return;
     if (panel && panel.getAttribute('data-open') === '1') return;
     if (!hoverList) buildHoverList();
+    hoverList.setAttribute('data-view', 'list');
     renderHoverList();
+    renderHoverSettings();
     var host = document.fullscreenElement || document.documentElement;
     if (host && hoverList.parentNode !== host) host.appendChild(hoverList);
     hoverList.style.display = 'flex';
@@ -1244,28 +1329,92 @@
     if (hoverList) return;
     hoverList = document.createElement('div');
     hoverList.className = 'bili3x-hoverlist';
+    hoverList.setAttribute('data-view', 'list');
     hoverList.innerHTML = '<div class="bili3x-hl-head"><b>网页收纳</b><span>0 个页面</span></div>' +
       '<div class="bili3x-hl-body"></div>' +
-      '<div class="bili3x-hl-foot"><button type="button" data-act="open">打开收纳夹</button></div>';
+      '<div class="bili3x-hl-settings">' +
+        '<div class="bili3x-hls-hd"><b>收纳设置</b><button type="button" data-act="back">完成</button></div>' +
+        '<div class="bili3x-hls-label">收纳方式</div>' +
+        '<div class="bili3x-hls-seg">' +
+          '<button type="button" data-mode="all">全部</button>' +
+          '<button type="button" data-mode="current">仅当前</button>' +
+          '<button type="button" data-mode="others">保留当前</button>' +
+        '</div>' +
+        '<label class="bili3x-hls-toggle"><input type="checkbox" data-pref="dedupe">' +
+          '<span><b>相同网页只留一个</b><em>重复标签自动去重，不再重复收纳</em></span></label>' +
+        '<label class="bili3x-hls-toggle"><input type="checkbox" data-pref="removeOnOpen">' +
+          '<span><b>打开后从收纳夹移除</b><em>点开网页或恢复一组后，自动移出收纳夹</em></span></label>' +
+        '<label class="bili3x-hls-toggle"><input type="checkbox" data-pref="autoOpen">' +
+          '<span><b>启动时固定收纳夹</b><em>打开浏览器后自动固定收纳夹标签</em></span></label>' +
+      '</div>' +
+      '<div class="bili3x-hl-foot">' +
+        '<button type="button" data-act="settings">设置</button>' +
+        '<button type="button" data-act="open">打开收纳夹</button>' +
+      '</div>';
     hoverList.addEventListener('mouseenter', function () {
       clearTimeout(hoverHideTimer);
       hoverHideTimer = 0;
     });
     hoverList.addEventListener('mouseleave', scheduleHideHover);
     hoverList.addEventListener('click', function (ev) {
+      var del = ev.target && ev.target.closest ? ev.target.closest('[data-del-gid]') : null;
+      if (del) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        deleteHoverTab(del.getAttribute('data-del-gid'), del.getAttribute('data-del-tid'));
+        return;
+      }
+      var mode = ev.target && ev.target.closest ? ev.target.closest('[data-mode]') : null;
+      if (mode) {
+        ev.preventDefault();
+        saveCollectPrefs({ mode: mode.getAttribute('data-mode') });
+        return;
+      }
+      var act = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
+      var actName = act && act.getAttribute('data-act');
+      if (actName === 'settings') {
+        hoverGuardUntil = Date.now() + 700;
+        hoverList.setAttribute('data-view', 'settings');
+        renderHoverSettings();
+        positionHoverList();
+        return;
+      }
+      if (actName === 'back') {
+        hoverGuardUntil = Date.now() + 700;
+        hoverList.setAttribute('data-view', 'list');
+        positionHoverList();
+        return;
+      }
+      if (actName === 'open') {
+        hideHoverList();
+        try { document.dispatchEvent(new CustomEvent('bili3x:opencollector')); } catch (e) { /* 忽略 */ }
+        return;
+      }
       var item = ev.target && ev.target.closest ? ev.target.closest('[data-url]') : null;
       if (item) {
         var url = item.getAttribute('data-url') || '';
         if (/^https?:\/\//i.test(url)) {
-          try { document.dispatchEvent(new CustomEvent('bili3x:openurl', { detail: url })); } catch (e) { /* 忽略 */ }
+          try {
+            document.dispatchEvent(new CustomEvent('bili3x:openurl', {
+              detail: JSON.stringify({
+                url: url,
+                groupId: item.getAttribute('data-gid') || '',
+                tabId: item.getAttribute('data-tid') || ''
+              })
+            }));
+          } catch (e) { /* 忽略 */ }
         }
         hideHoverList();
-        return;
       }
-      var act = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
-      if (act && act.getAttribute('data-act') === 'open') {
-        hideHoverList();
-        try { document.dispatchEvent(new CustomEvent('bili3x:opencollector')); } catch (e) { /* 忽略 */ }
+    });
+    hoverList.addEventListener('change', function (ev) {
+      var input = ev.target && ev.target.closest ? ev.target.closest('input[data-pref]') : null;
+      if (!input) return;
+      var key = input.getAttribute('data-pref');
+      if (key === 'dedupe' || key === 'removeOnOpen' || key === 'autoOpen') {
+        var patch = {};
+        patch[key] = input.checked;
+        saveCollectPrefs(patch);
       }
     });
     (document.fullscreenElement || document.documentElement).appendChild(hoverList);
@@ -1457,7 +1606,7 @@
       '</div>',
       '<p class="bili3x-shot-tip">Alt+Shift+S 区域 · Alt+Shift+F 整页</p>',
       '</div>',
-      '<p class="bili3x-pnl-hint">v3.10.0 · <span class="bili3x-ad-note">已清 0 处广告</span> · 面板 2 秒虚化 / 3 秒收起</p>'
+      '<p class="bili3x-pnl-hint">v3.11.0 · <span class="bili3x-ad-note">已清 0 处广告</span> · 面板 2 秒虚化 / 3 秒收起</p>'
     ].join('');
 
     wirePanel();
@@ -1761,8 +1910,11 @@
     var d = null;
     try { d = JSON.parse(ev.detail); } catch (e) { d = null; }
     if (!d) return;
-    if (d.ok) toast('已收纳 ' + (d.count || 0) + ' 个页面');
-    else toast('收纳失败：' + (d.error || '未知原因'));
+    if (d.ok) {
+      if (d.count) toast('已收纳 ' + d.count + ' 个页面' + (d.dupes ? '，跳过 ' + d.dupes + ' 个重复网页' : ''));
+      else if (d.dupes) toast('这些网页都已在收纳夹里，没有重复收纳');
+      else toast('已收纳');
+    } else toast('收纳失败：' + (d.error || '未知原因'));
   });
 
   document.addEventListener('bili3x:shotres', function (ev) {
@@ -1831,8 +1983,21 @@
         count: Math.max(0, Number(d.count) || 0),
         mode: (d.mode === 'current' || d.mode === 'others') ? d.mode : 'all'
       };
+      collectPrefs = {
+        mode: collectInfo.mode,
+        autoOpen: d.autoOpen === true,
+        dedupe: d.dedupe !== false,
+        removeOnOpen: d.removeOnOpen === true
+      };
       collectGroups = Array.isArray(d.groups) ? d.groups : [];
-      if (hoverShown) { renderHoverList(); positionHoverList(); }
+      if (hoverShown) { renderHoverList(); renderHoverSettings(); positionHoverList(); }
+    } catch (e) { /* 忽略 */ }
+  });
+
+  document.addEventListener('bili3x:collectdelres', function (ev) {
+    try {
+      var d = JSON.parse(ev.detail);
+      if (d && d.ok === false) toast('移除失败：' + (d.error || '未知原因'));
     } catch (e) { /* 忽略 */ }
   });
 

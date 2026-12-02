@@ -114,6 +114,9 @@
     collectMainTitle: document.getElementById('collectMainTitle'),
     collectMainSub: document.getElementById('collectMainSub'),
     collectPrefs: document.getElementById('collectPrefs'),
+    collectSettings: document.getElementById('collectSettings'),
+    collectDedupe: document.getElementById('collectDedupe'),
+    collectRemoveOpen: document.getElementById('collectRemoveOpen'),
     openCollector: document.getElementById('openCollector'),
     collectCount: document.getElementById('collectCount'),
     collectTip: document.getElementById('collectTip')
@@ -646,11 +649,25 @@
     if (el.collectMainSub) el.collectMainSub.textContent = m.sub;
   }
 
+  function applyCollectPrefs(p) {
+    p = p || {};
+    collectMode = COLLECT_MODES[p.mode] ? p.mode : 'all';
+    renderCollectMode();
+    if (el.collectDedupe) el.collectDedupe.checked = p.dedupe !== false;
+    if (el.collectRemoveOpen) el.collectRemoveOpen.checked = p.removeOnOpen === true;
+  }
+
   function loadCollectPrefs() {
     chrome.storage.local.get(COLLECT_PREFS_KEY, function (r) {
-      var p = (r && r[COLLECT_PREFS_KEY]) || {};
-      collectMode = COLLECT_MODES[p.mode] ? p.mode : 'all';
-      renderCollectMode();
+      applyCollectPrefs((r && r[COLLECT_PREFS_KEY]) || {});
+    });
+  }
+
+  function saveCollectFlag(key, checked) {
+    chrome.storage.local.get(COLLECT_PREFS_KEY, function (r) {
+      var p = Object.assign({}, (r && r[COLLECT_PREFS_KEY]) || {});
+      p[key] = !!checked;
+      chrome.storage.local.set({ [COLLECT_PREFS_KEY]: p });
     });
   }
 
@@ -687,19 +704,33 @@
       window.close();
     });
 
-    if (el.collectPrefs) {
-      el.collectPrefs.addEventListener('click', function () {
-        chrome.tabs.create({ url: chrome.runtime.getURL('collector/collector.html') + '?settings=1' });
-        window.close();
+    if (el.collectPrefs && el.collectSettings) {
+      el.collectPrefs.setAttribute('aria-expanded', 'false');
+      el.collectPrefs.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var open = el.collectSettings.hidden;
+        el.collectSettings.hidden = !open;
+        el.collectPrefs.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
+      el.collectSettings.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      if (el.collectDedupe) {
+        el.collectDedupe.addEventListener('change', function () {
+          saveCollectFlag('dedupe', el.collectDedupe.checked);
+          collectTip(el.collectDedupe.checked ? '相同网页只留一个' : '允许收纳重复网页', false);
+        });
+      }
+      if (el.collectRemoveOpen) {
+        el.collectRemoveOpen.addEventListener('change', function () {
+          saveCollectFlag('removeOnOpen', el.collectRemoveOpen.checked);
+          collectTip(el.collectRemoveOpen.checked ? '打开网页后会自动移出收纳夹' : '打开网页后仍保留在收纳夹', false);
+        });
+      }
     }
   }
 
   chrome.storage.onChanged.addListener(function (changes, area) {
     if (area === 'local' && changes[COLLECT_PREFS_KEY]) {
-      var np = changes[COLLECT_PREFS_KEY].newValue || {};
-      collectMode = COLLECT_MODES[np.mode] ? np.mode : 'all';
-      renderCollectMode();
+      applyCollectPrefs(changes[COLLECT_PREFS_KEY].newValue || {});
     }
     if (area === 'local' && changes.bili3xCollect) {
       var list = changes.bili3xCollect.newValue || [];

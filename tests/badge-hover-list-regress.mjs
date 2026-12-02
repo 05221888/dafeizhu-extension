@@ -32,7 +32,9 @@ await sw.evaluate(async () => {
 
 const p = await ctx.newPage();
 await p.goto("https://hover.test/page", { waitUntil: "load" });
-await p.waitForTimeout(1400);
+await p.waitForTimeout(1200);
+await p.mouse.move(20, 20);
+await p.waitForTimeout(200);
 await p.hover(".bili3x-badge");
 await p.waitForTimeout(600);
 ck(await p.evaluate(() => {
@@ -64,11 +66,13 @@ ck(await p.evaluate(() => getComputedStyle(document.querySelector(".bili3x-hover
 /* 再悬停，点「打开收纳夹」 */
 const p2 = await ctx.newPage();
 await p2.goto("https://hover.test/second", { waitUntil: "load" });
-await p2.waitForTimeout(1300);
+await p2.waitForTimeout(1200);
+await p2.mouse.move(20, 20);
+await p2.waitForTimeout(200);
 await p2.hover(".bili3x-badge");
 await p2.waitForTimeout(1200);
 await p2.click('.bili3x-hl-foot button[data-act="open"]');
-await p2.waitForTimeout(700);
+await p2.waitForTimeout(1500);
 ck(!!ctx.pages().find(x => x.url().includes("collector/collector.html")), "列表底部「打开收纳夹」可用");
 
 console.log(fail ? `\n${fail} 项失败` : "\n全部通过");

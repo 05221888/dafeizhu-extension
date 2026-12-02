@@ -154,7 +154,19 @@ async function readCollectPrefs() {
   return {
     mode: COLLECT_MODES.indexOf(p.mode) >= 0 ? p.mode : 'all',
     autoOpen: p.autoOpen === true,
+    dedupe: p.dedupe !== false,
+    removeOnOpen: p.removeOnOpen === true,
   };
+}
+
+function urlKey(u) {
+  try {
+    const x = new URL(String(u || ''));
+    x.hash = '';
+    return x.href;
+  } catch (_) {
+    return String(u || '').split('#')[0];
+  }
 }
 
 async function writeGroups(groups) {
@@ -187,6 +199,7 @@ async function collectWindow(windowId, opts) {
   let picked = candidates;
   if (mode === 'current') picked = candidates.filter(t => t.id === active);
   if (mode === 'others') picked = candidates.filter(t => t.id !== active);
+  const rawPicked = picked.slice();
   if (!picked.length) {
     return {
       ok: false,
@@ -196,20 +209,37 @@ async function collectWindow(windowId, opts) {
     };
   }
 
-  const group = {
-    id: uid('g_'),
-    title: groupTitle(picked.length),
-    createdAt: Date.now(),
-    tabs: picked.map(t => ({
-      id: uid('t_'),
-      title: (t.title || t.url || '').slice(0, 300),
-      url: t.url,
-      favIconUrl: t.favIconUrl || '',
-    })),
-  };
   const groups = await readGroups();
-  groups.unshift(group);
-  await writeGroups(groups);
+  let dupes = 0;
+  if (prefs.dedupe) {
+    const seen = new Set();
+    (groups || []).forEach(g => (g.tabs || []).forEach(t => seen.add(urlKey(t.url))));
+    const before = picked.length;
+    picked = picked.filter(t => {
+      const k = urlKey(t.url);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    dupes = before - picked.length;
+  }
+
+  let group = null;
+  if (picked.length) {
+    group = {
+      id: uid('g_'),
+      title: groupTitle(picked.length),
+      createdAt: Date.now(),
+      tabs: picked.map(t => ({
+        id: uid('t_'),
+        title: (t.title || t.url || '').slice(0, 300),
+        url: t.url,
+        favIconUrl: t.favIconUrl || '',
+      })),
+    };
+    groups.unshift(group);
+    await writeGroups(groups);
+  }
 
   /* 收纳夹只留一个：有就复用，没有才新建；autoOpen 时顺带固定到标签栏 */
   const collectorUrl = chrome.runtime.getURL('collector/collector.html');
@@ -228,9 +258,9 @@ async function collectWindow(windowId, opts) {
       pinned: prefs.autoOpen,
     });
   }
-  const ids = picked.map(t => t.id);
+  const ids = rawPicked.map(t => t.id);
   if (ids.length) await chrome.tabs.remove(ids);
-  return { ok: true, count: picked.length, groupId: group.id };
+  return { ok: true, count: picked.length, dupes, groupId: group ? group.id : null, removedTabs: ids.length };
 }
 
 async function restoreGroup(groupId, remove) {
@@ -297,11 +327,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'BILI3X_OPEN_URL') {
-    const url = String(msg.url || '');
-    if (!/^https?:\/\//i.test(url)) { sendResponse({ ok: false, error: '只能打开普通网页' }); return; }
-    chrome.tabs.create({ url, active: true })
-      .then(t => sendResponse({ ok: true, tabId: t.id }))
-      .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    (async () => {
+      const url = String(msg.url || '');
+      if (!/^https?:\/\//i.test(url)) throw new Error('只能打开普通网页');
+      const t = await chrome.tabs.create({ url, active: true });
+      const prefs = await readCollectPrefs();
+      let removed = false;
+      if (prefs.removeOnOpen && msg.groupId && msg.tabId) {
+        const r = await deleteFromGroup(String(msg.groupId), String(msg.tabId));
+        removed = !!(r && r.ok);
+      }
+      return { ok: true, tabId: t.id, removed };
+    })().then(sendResponse).catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
 
@@ -311,10 +348,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'BILI3X_COLLECT_RESTORE') {
-    restoreGroup(msg.groupId, !!msg.remove)
+    (async () => {
+      const prefs = await readCollectPrefs();
+      return restoreGroup(msg.groupId, msg.remove === true || prefs.removeOnOpen);
+    })()
       .then(r => { updateActionBadge(null); readGroups().then(updateActionBadge); return r; })
       .then(sendResponse)
       .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'BILI3X_COLLECT_PREFS_SET') {
+    (async () => {
+      const cur = await readCollectPrefs();
+      const p = (msg.patch && typeof msg.patch === 'object') ? msg.patch : {};
+      const next = { ...cur };
+      if (p.mode === 'all' || p.mode === 'current' || p.mode === 'others') next.mode = p.mode;
+      if (typeof p.autoOpen === 'boolean') next.autoOpen = p.autoOpen;
+      if (typeof p.dedupe === 'boolean') next.dedupe = p.dedupe;
+      if (typeof p.removeOnOpen === 'boolean') next.removeOnOpen = p.removeOnOpen;
+      await chrome.storage.local.set({ [COLLECT_PREFS_KEY]: next });
+      return { ok: true, prefs: next };
+    })().then(sendResponse).catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
 

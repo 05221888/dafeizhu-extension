@@ -159,6 +159,14 @@ async function readCollectPrefs() {
   };
 }
 
+function safeFavicon(u) {
+  try {
+    const x = new URL(String(u || ''));
+    if (x.protocol === 'http:' || x.protocol === 'https:' || x.protocol === 'data:') return x.href;
+  } catch (_) { /* 忽略非法地址 */ }
+  return '';
+}
+
 function urlKey(u) {
   try {
     const x = new URL(String(u || ''));
@@ -234,7 +242,7 @@ async function collectWindow(windowId, opts) {
         id: uid('t_'),
         title: (t.title || t.url || '').slice(0, 300),
         url: t.url,
-        favIconUrl: t.favIconUrl || '',
+        favIconUrl: safeFavicon(t.favIconUrl),
       })),
     };
     groups.unshift(group);

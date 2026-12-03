@@ -14,7 +14,7 @@
   if (window.__bili3xMain) return;
   window.__bili3xMain = true;
 
-  var VERSION = '3.13.0';
+  var VERSION = '3.13.1';
   var MIN = 0.25;
   var MAX = 16;
   var DEF = 3;

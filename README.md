@@ -4,7 +4,7 @@
 任意网页视频 **0.25×–16×**，B 站去广告，区域截图与整页长截图，整窗网页收纳；
 悬浮胶囊、液态玻璃面板、猪猪图标，全站在线。
 
-当前版本：**v3.13.0**
+当前版本：**v3.13.1**
 
 - GitHub：<https://github.com/05221888/dafeizhu-extension>
 - Gitee：<https://gitee.com/wushenghuang/dafeizhu-extension>
@@ -273,7 +273,7 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 
 ## 三、本机落地（已放到本目录）
 
-- `extension/` —— 主扩展目录，已多轮本地改造升级到 v3.13.0。
+- `extension/` —— 主扩展目录，已多轮本地改造升级到 v3.13.1。
   权限仅 `storage` + `*.bilibili.com`，无网络请求、无账号读取（源码里无 fetch/XHR）。
   默认 3×，可在弹层滑到 16×，带总开关、悬浮球、保持音调（preservesPitch）、Alt+3 开关、↑↓ 调速。
   **v2.1.0 改动**：悬浮球「单击」不再切换开关，而是弹出「倍速调节面板」——面板内含滑块、7 个预设、
@@ -616,6 +616,29 @@ bash tools/reload-extension.sh   # 需要更新时重启浏览器并自动校验
 - 其余回归保持全绿：`badge-collect` 7/7、`collector-modes` 10/10、`collector` 10/10、`popup-fold` 13/13、
   `panel-idle-collapse` 16/16、`adblock` 23/23、`all-sites-switch` 9/9、`pause-fade` 15/15、
   `pause-lock` 8/8、`multi-video` 4/4、`shot-content` 11/11、`shot-e2e` 10/10。
+
+## 三·补9、v3.13.1 收纳夹图标拦截修复（2026-12-03）
+
+### 现象
+
+- 收纳夹控制台报 `Not allowed to load local resource: chrome://new-tab-page/dbx_ic_page.png`，堆栈指到 `collector/collector.html:80`。
+- 列表里对应条目的图标是空白/裂图，但收纳、恢复、删除都正常。
+
+### 原因
+
+- 某条收纳记录的 `favIconUrl` 是 `chrome://new-tab-page/dbx_ic_page.png`。这是 Chrome 自己的新标签页图标，扩展页不能直接加载 `chrome://` 资源，浏览器就抛出这条错误。
+- 页面本身可能仍是普通网页，只是图标地址来自 Chrome 内部；旧版本存下的数据里也可能残留这种地址。
+
+### 修复
+
+- 收纳时只保存 `http:` / `https:` / `data:` 的图标地址，内部地址直接存空。
+- `collector.js` 渲染图标前再做一次白名单校验；不合格就显示首字母占位，不再把 `chrome://` 塞进 `img.src`。
+- 旧数据不用清理，打开收纳夹时会自动回退。
+
+### 验证
+
+- `node tests/collector-favicon-regress.mjs` → **4/4**
+- `node tests/collector-regress.mjs` → **10/10**
 
 ## 三·补8、v3.13.0 省内存：iframe 不再各养一份桥接（2026-12-03）
 

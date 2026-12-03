@@ -37,6 +37,15 @@
     try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
   }
 
+  /* 只允许能直接加载的图标地址；chrome://new-tab-page/... 这类内部资源会被浏览器拦截 */
+  function safeIcon(url) {
+    try {
+      var x = new URL(String(url || ''));
+      if (x.protocol === 'http:' || x.protocol === 'https:' || x.protocol === 'data:') return x.href;
+    } catch (e) { /* 忽略非法地址 */ }
+    return '';
+  }
+
   function total() {
     return groups.reduce(function (n, g) { return n + g.tabs.length; }, 0);
   }
@@ -209,12 +218,13 @@
     li.setAttribute('data-tid', t.id);
 
     var icon;
-    if (t.favIconUrl) {
+    var iconUrl = safeIcon(t.favIconUrl);
+    if (iconUrl) {
       icon = document.createElement('img');
       icon.className = 'fav';
       icon.alt = '';
       icon.referrerPolicy = 'no-referrer';
-      icon.src = t.favIconUrl;
+      icon.src = iconUrl;
       icon.addEventListener('error', function () {
         var fb = fallback(t);
         if (icon.parentNode) icon.parentNode.replaceChild(fb, icon);

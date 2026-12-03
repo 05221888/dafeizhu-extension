@@ -34,3 +34,4 @@
 | `node tests/pause-fade-regress.mjs` | 暂停淡出：1/2 秒档线性降到 0 再暂停、音量还原、关掉即停、途中播放撤销 | 15/15 |
 
 回滚：`bash tests/rollback.sh`
+- `collector-favicon-regress.mjs`：收纳夹只渲染 http/https/data 图标，`chrome://` 内部图标回退首字母，不再报 `Not allowed to load local resource`。
